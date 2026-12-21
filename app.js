@@ -1,4 +1,4 @@
-import { evaluate, isCasio, parseMessage } from './midi.js?v=__BUILD__';
+const { evaluate, isCasio, parseMessage } = await import(`./midi.js${new URL(import.meta.url).search}`);
 
 const $ = (id) => document.getElementById(id);
 const state = {
@@ -138,6 +138,12 @@ $('reload').onclick = (e) => {
   e.preventDefault();
   location.href = `${location.pathname}?t=${Date.now()}`;
 };
-if ($('build').textContent.startsWith('__')) $('build').textContent = 'local';
+fetch('https://api.github.com/repos/MightyHelper/kalymos/commits/main')
+  .then((r) => r.json())
+  .then((c) => {
+    const mins = Math.round((Date.now() - Date.parse(c.commit.committer.date)) / 60000);
+    $('build').textContent = `${c.sha.slice(0, 7)} · ${mins} min ago`;
+  })
+  .catch(() => { $('build').textContent = 'unknown'; });
 $('ua').textContent = navigator.userAgent;
 render();

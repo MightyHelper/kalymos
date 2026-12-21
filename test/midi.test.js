@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { evaluate, isCasio, noteName, parseMessage } from '../site/midi.js';
+import { evaluate, isCasio, noteName, parseMessage } from '../midi.js';
 
 test('note names follow middle C = C4', () => {
   assert.equal(noteName(60), 'C4');

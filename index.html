@@ -54,7 +54,7 @@
   <header>
     <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28V6l7 7h10l7-7v22z" fill="none" stroke="#c9a96e" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="19" r="1.6" fill="#c9a96e"/><circle cx="20" cy="19" r="1.6" fill="#c9a96e"/></svg>
     <h1>Kalymos <span>MIDI tester</span></h1>
-    <div class="build">build <span id="build">__BUILD__</span><br><a href="#" id="reload" style="color:var(--gold)">reload fresh</a></div>
+    <div class="build">main @ <span id="build">…</span><br><a href="#" id="reload" style="color:var(--gold)">reload fresh</a></div>
   </header>
 
   <section id="verdict-box" class="waiting">
@@ -85,6 +85,6 @@
 
   <small class="ua" id="ua"></small>
 </main>
-<script type="module" src="app.js?v=__BUILD__"></script>
+<script type="module">import(`./app.js?t=${Date.now()}`);</script>
 </body>
 </html>
