@@ -43,7 +43,11 @@ test('missing API, denied access and no inputs each fail with a fix', () => {
   assert.match(evaluate({ ...base, apiAvailable: false }).nextFix, /Quest Browser/);
   assert.match(evaluate({ ...base, access: 'denied', accessError: 'NotAllowedError: x' }).nextFix, /Permission was blocked \(NotAllowedError: x\)/);
   assert.match(evaluate({ ...base, access: 'denied', accessError: 'InvalidStateError: init failed.' }).nextFix, /could not start its MIDI system \(InvalidStateError: init failed\)/);
-  assert.match(evaluate({ ...base, inputs: [] }).nextFix, /WU-BT10/);
+  const noInputs = evaluate({ ...base, inputs: [] }).nextFix;
+  assert.match(noInputs, /forget "WU-BT10 AUDIO"/);
+  assert.match(noInputs, /power-cycle/);
+  assert.match(noInputs, /may not expose BLE MIDI/);
+  assert.doesNotMatch(noInputs, /pair it in the headset/);
 });
 
 test('waits for user before access and before key presses', () => {

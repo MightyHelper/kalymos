@@ -12,8 +12,8 @@ It requests MIDI access, lists inputs (highlighting a Casio WU-BT10 / PX-S), log
 
 ### Headset test (Meta Quest Browser)
 
-1. Turn on the PX-S1100 with the WU-BT10 plugged in; disconnect it from any phone or tablet.
+1. Turn on the PX-S1100 with the WU-BT10 plugged in; make sure no phone or tablet holds the adapter. Do not pair it in the Quest Bluetooth settings (FUNCTION+C#1 only exposes "WU-BT10 AUDIO"); disconnect/forget that entry if present.
 2. Open https://mightyhelper.github.io/kalymos/ (tap "reload fresh" after a new push).
 3. Tap "Request MIDI access" and allow the prompt.
-4. Check the WU-BT10 appears under MIDI inputs (gold); if not, pair it in the headset's Bluetooth settings and tap "Rescan".
+4. Check "WU-BT10 MIDI" appears under MIDI inputs (gold); if not, power-cycle the piano and adapter and tap "Rescan". If it still does not appear, Quest Browser may not expose BLE MIDI: report that.
 5. Press and release a key: the badge turns PASS. If it shows FAIL, follow the "Next:" line.
