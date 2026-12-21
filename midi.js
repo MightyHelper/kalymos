@@ -67,14 +67,14 @@ export function evaluate(state) {
       id: 'inputs',
       label: 'At least one MIDI input detected',
       ok: state.inputs.length > 0,
-      fix: 'Turn the piano on with the WU-BT10 plugged in, make sure no phone or tablet is already connected to it, pair it in the headset Bluetooth settings, then tap "Rescan".',
+      fix: 'Do not pair BLE MIDI in the headset Bluetooth settings: disconnect/forget "WU-BT10 AUDIO" there (FUNCTION+C#1 only exposes audio). Make sure no phone or tablet holds the adapter, power-cycle the piano and WU-BT10, then tap "Request MIDI access" or "Rescan". If "WU-BT10 MIDI" still does not appear, Quest Browser may not expose BLE MIDI: report that.',
     },
     {
       id: 'note-on',
       label: 'Note-on received (press a key)',
       ok: state.noteOns > 0,
       pending: true,
-      fix: 'Press any key firmly. If an input is listed but nothing arrives, unpair and re-pair the WU-BT10, then tap "Rescan".',
+      fix: 'Press any key firmly. If an input is listed but nothing arrives, power-cycle the piano and WU-BT10, then tap "Rescan".',
     },
     {
       id: 'note-off',
