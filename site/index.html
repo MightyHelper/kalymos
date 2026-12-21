@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kalymos · MIDI tester</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 28V6l7 7h10l7-7v22z' fill='%23c9a96e'/%3E%3C/svg%3E">
+<style>
+  :root { --bg:#0e0f12; --panel:#17191e; --line:#262a31; --text:#e8e6e1; --dim:#8b8f98; --gold:#c9a96e; --pass:#5fc28a; --fail:#e0675f; --wait:#d9b44a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:18px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:24px 20px 60px; }
+  header { display:flex; align-items:center; gap:14px; margin-bottom:20px; }
+  header svg { width:34px; height:34px; }
+  h1 { font-size:24px; font-weight:600; margin:0; letter-spacing:.02em; }
+  h1 span { color:var(--dim); font-weight:400; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.12em; color:var(--dim); margin:0 0 12px; font-weight:600; }
+  .build { margin-left:auto; color:var(--dim); font:13px ui-monospace,monospace; text-align:right; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  #verdict { display:flex; align-items:center; gap:16px; font-size:22px; font-weight:600; }
+  #verdict .badge { padding:6px 16px; border-radius:999px; font-size:18px; letter-spacing:.08em; }
+  .pass .badge { background:var(--pass); color:#0b1a11; }
+  .fail .badge { background:var(--fail); color:#1f0b09; }
+  .waiting .badge { background:var(--wait); color:#1d1606; }
+  #next { margin:10px 0 0; color:var(--text); font-weight:400; font-size:17px; }
+  .buttons { display:flex; flex-wrap:wrap; gap:12px; margin-top:16px; }
+  button { font:inherit; font-size:18px; padding:14px 22px; border-radius:12px; border:1px solid var(--line); background:#22252c; color:var(--text); cursor:pointer; min-height:56px; }
+  button.primary { background:var(--gold); color:#16120a; border-color:var(--gold); font-weight:600; }
+  button:disabled { opacity:.45; cursor:default; }
+  ol#checks { list-style:none; margin:0; padding:0; }
+  #checks li { display:flex; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); }
+  #checks li:last-child { border-bottom:0; }
+  #checks .mark { width:64px; flex:none; font:600 13px ui-monospace,monospace; padding-top:3px; }
+  #checks .pass .mark { color:var(--pass); } #checks .fail .mark { color:var(--fail); } #checks .waiting .mark { color:var(--wait); }
+  #checks .fix { color:var(--dim); font-size:15px; }
+  table { width:100%; border-collapse:collapse; font-size:16px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--dim); font-weight:500; font-size:13px; text-transform:uppercase; letter-spacing:.08em; }
+  tr.casio td:first-child { color:var(--gold); font-weight:600; }
+  .empty { color:var(--dim); }
+  #keys { display:flex; height:70px; gap:1px; margin-bottom:12px; }
+  #keys div { flex:1; background:#d8d4cc; border-radius:0 0 3px 3px; }
+  #keys div.black { background:#30333a; height:62%; }
+  #keys div.on { background:var(--gold); }
+  #log { font:14px/1.5 ui-monospace,monospace; max-height:320px; overflow:auto; margin:0; white-space:pre-wrap; }
+  #log .on { color:var(--pass); } #log .off { color:#7fa7d9; } #log .cc { color:var(--gold); }
+  .counts { color:var(--dim); font-size:15px; margin-bottom:8px; }
+  .row { display:flex; justify-content:space-between; align-items:baseline; }
+  small.ua { color:var(--dim); font:12px ui-monospace,monospace; word-break:break-all; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28V6l7 7h10l7-7v22z" fill="none" stroke="#c9a96e" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="19" r="1.6" fill="#c9a96e"/><circle cx="20" cy="19" r="1.6" fill="#c9a96e"/></svg>
+    <h1>Kalymos <span>MIDI tester</span></h1>
+    <div class="build">build <span id="build">__BUILD__</span><br><a href="#" id="reload" style="color:var(--gold)">reload fresh</a></div>
+  </header>
+
+  <section id="verdict-box" class="waiting">
+    <div id="verdict"><span class="badge" id="badge">WAITING</span><span id="verdict-text">Tap “Request MIDI access” to start.</span></div>
+    <p id="next"></p>
+    <div class="buttons">
+      <button class="primary" id="request">Request MIDI access</button>
+      <button id="rescan" disabled>Rescan</button>
+      <button id="reset">Reset results</button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Checklist</h2>
+    <ol id="checks"></ol>
+  </section>
+
+  <section>
+    <h2>MIDI inputs</h2>
+    <table><thead><tr><th>Name</th><th>Manufacturer</th><th>State</th><th>Connection</th></tr></thead><tbody id="inputs"><tr><td colspan="4" class="empty">No access yet.</td></tr></tbody></table>
+  </section>
+
+  <section>
+    <div class="row"><h2>Events</h2><span class="counts" id="counts"></span></div>
+    <div id="keys" aria-hidden="true"></div>
+    <pre id="log"><span class="empty">Press a key on the piano.</span></pre>
+  </section>
+
+  <small class="ua" id="ua"></small>
+</main>
+<script type="module" src="app.js?v=__BUILD__"></script>
+</body>
+</html>
