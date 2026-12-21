@@ -151,3 +151,4 @@ fetch('https://api.github.com/repos/MightyHelper/kalymos/commits/main')
   .catch(() => { $('build').textContent = 'unknown'; });
 $('ua').textContent = navigator.userAgent;
 render();
+import(`./ble-app.js${new URL(import.meta.url).search}`);
