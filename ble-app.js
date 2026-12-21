@@ -103,7 +103,7 @@ async function step(stage, fn) {
 
 async function connect(acceptAll) {
   disconnect();
-  Object.assign(state, { busy: true, progress: 0, error: null });
+  Object.assign(state, { busy: true, progress: 0, error: null, noteOns: 0, noteOffs: 0 });
   render();
   try {
     device = await step('device', () => navigator.bluetooth.requestDevice(acceptAll
