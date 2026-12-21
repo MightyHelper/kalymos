@@ -17,22 +17,22 @@
   h2 { font-size:14px; text-transform:uppercase; letter-spacing:.12em; color:var(--dim); margin:0 0 12px; font-weight:600; }
   .build { margin-left:auto; color:var(--dim); font:13px ui-monospace,monospace; text-align:right; }
   section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
-  #verdict { display:flex; align-items:center; gap:16px; font-size:22px; font-weight:600; }
-  #verdict .badge { padding:6px 16px; border-radius:999px; font-size:18px; letter-spacing:.08em; }
+  #verdict, .verdict { display:flex; align-items:center; gap:16px; font-size:22px; font-weight:600; }
+  #verdict .badge, .verdict .badge { padding:6px 16px; border-radius:999px; font-size:18px; letter-spacing:.08em; }
   .pass .badge { background:var(--pass); color:#0b1a11; }
   .fail .badge { background:var(--fail); color:#1f0b09; }
   .waiting .badge { background:var(--wait); color:#1d1606; }
-  #next { margin:10px 0 0; color:var(--text); font-weight:400; font-size:17px; }
+  #next, .next { margin:10px 0 0; color:var(--text); font-weight:400; font-size:17px; }
   .buttons { display:flex; flex-wrap:wrap; gap:12px; margin-top:16px; }
   button { font:inherit; font-size:18px; padding:14px 22px; border-radius:12px; border:1px solid var(--line); background:#22252c; color:var(--text); cursor:pointer; min-height:56px; }
   button.primary { background:var(--gold); color:#16120a; border-color:var(--gold); font-weight:600; }
   button:disabled { opacity:.45; cursor:default; }
-  ol#checks { list-style:none; margin:0; padding:0; }
-  #checks li { display:flex; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); }
-  #checks li:last-child { border-bottom:0; }
-  #checks .mark { width:64px; flex:none; font:600 13px ui-monospace,monospace; padding-top:3px; }
-  #checks .pass .mark { color:var(--pass); } #checks .fail .mark { color:var(--fail); } #checks .waiting .mark { color:var(--wait); }
-  #checks .fix { color:var(--dim); font-size:15px; }
+  ol.checks { list-style:none; margin:0; padding:0; }
+  .checks li { display:flex; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); }
+  .checks li:last-child { border-bottom:0; }
+  .checks .mark { width:64px; flex:none; font:600 13px ui-monospace,monospace; padding-top:3px; }
+  .checks .pass .mark { color:var(--pass); } .checks .fail .mark { color:var(--fail); } .checks .waiting .mark { color:var(--wait); }
+  .checks .fix { color:var(--dim); font-size:15px; }
   table { width:100%; border-collapse:collapse; font-size:16px; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
   th { color:var(--dim); font-weight:500; font-size:13px; text-transform:uppercase; letter-spacing:.08em; }
@@ -42,10 +42,11 @@
   #keys div { flex:1; background:#d8d4cc; border-radius:0 0 3px 3px; }
   #keys div.black { background:#30333a; height:62%; }
   #keys div.on { background:var(--gold); }
-  #log { font:14px/1.5 ui-monospace,monospace; max-height:320px; overflow:auto; margin:0; white-space:pre-wrap; }
-  #log .on { color:var(--pass); } #log .off { color:#7fa7d9; } #log .cc { color:var(--gold); }
+  #log, .log { font:14px/1.5 ui-monospace,monospace; max-height:320px; overflow:auto; margin:0; white-space:pre-wrap; }
+  .log .on { color:var(--pass); } .log .off { color:#7fa7d9; } .log .cc { color:var(--gold); }
   .counts { color:var(--dim); font-size:15px; margin-bottom:8px; }
   .row { display:flex; justify-content:space-between; align-items:baseline; }
+  .intro { color:var(--dim); font-size:15px; margin:0 0 12px; }
   small.ua { color:var(--dim); font:12px ui-monospace,monospace; word-break:break-all; }
 </style>
 </head>
@@ -69,7 +70,7 @@
 
   <section>
     <h2>Checklist</h2>
-    <ol id="checks"></ol>
+    <ol id="checks" class="checks"></ol>
   </section>
 
   <section>
@@ -80,7 +81,24 @@
   <section>
     <div class="row"><h2>Events</h2><span class="counts" id="counts"></span></div>
     <div id="keys" aria-hidden="true"></div>
-    <pre id="log"><span class="empty">Press a key on the piano.</span></pre>
+    <pre id="log" class="log"><span class="empty">Press a key on the piano.</span></pre>
+  </section>
+
+  <section id="ble">
+    <h2>Experimental: direct Bluetooth (Web Bluetooth)</h2>
+    <p class="intro">Quest has no system pairing screen for BLE MIDI, so the Web MIDI path above may never see the WU-BT10. This bypass connects to the adapter straight from the page over Web Bluetooth and reads the standard BLE MIDI service. Close Casio Music Space and disconnect other devices first: the adapter takes one MIDI connection at a time.</p>
+    <div id="ble-verdict-box" class="waiting">
+      <div class="verdict"><span class="badge" id="ble-badge">WAITING</span><span id="ble-verdict-text"></span></div>
+      <p class="next" id="ble-next"></p>
+    </div>
+    <div class="buttons">
+      <button class="primary" id="ble-connect">Connect WU-BT10</button>
+      <button id="ble-any">Show all devices</button>
+      <button id="ble-disconnect" disabled>Disconnect</button>
+    </div>
+    <ol class="checks" id="ble-checks" style="margin-top:16px"></ol>
+    <div class="row"><span class="counts" id="ble-device">No device.</span><span class="counts" id="ble-counts"></span></div>
+    <pre class="log" id="ble-log"><span class="empty">Bluetooth events appear here.</span></pre>
   </section>
 
   <small class="ua" id="ua"></small>
