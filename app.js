@@ -110,6 +110,10 @@ async function requestAccess() {
   state.access = 'requesting';
   state.accessError = null;
   render();
+  if (midi) {
+    midi.onstatechange = null;
+    for (const input of midi.inputs.values()) input.onmidimessage = null;
+  }
   try {
     midi = await navigator.requestMIDIAccess({ sysex: false });
     state.access = 'granted';
