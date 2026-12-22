@@ -1,12 +1,11 @@
 import * as THREE from 'https://unpkg.com/three@0.170.0/build/three.module.js';
+import { fallingBarBounds, fallingCueNotes, STRIKE_HEIGHT } from './falling-notes.js';
 import { PIANO_KEYS, PIANO_WIDTH, pianoKey } from './piano-layout.js';
 import { createStaffCanvas } from './staff-renderer.js';
 
 const BG = '#0e0f12';
 const GOLD = '#e6be72';
 const TEAL = '#53d8c4';
-const LOOKAHEAD = 5;
-const METERS_PER_BEAT = 0.083;
 const PANEL_ROWS = [
   ['play'], ['slower', 'faster'], ['notation'], ['align'],
 ];
@@ -120,6 +119,11 @@ export function createScene(container, hud, anchor, callbacks) {
 
   const falling = new THREE.Group();
   root.add(falling);
+  const strikeThickness = 0.005;
+  const strike = new THREE.Mesh(new THREE.BoxGeometry(PIANO_WIDTH, strikeThickness, 0.005),
+    new THREE.MeshBasicMaterial({ color: '#a7b8d2' }));
+  strike.position.set(0, STRIKE_HEIGHT - strikeThickness / 2, 0.034);
+  falling.add(strike);
   const barGeometry = new THREE.BoxGeometry(1, 1, 1);
   const materials = [GOLD, TEAL].map((color) => new THREE.MeshBasicMaterial({ color }));
   const bars = [];
@@ -136,11 +140,9 @@ export function createScene(container, hud, anchor, callbacks) {
   function drawBars(engine) {
     let count = 0;
     for (const event of engine.events) {
-      const distance = event.beat - engine.beat;
-      if (event.expired || distance > LOOKAHEAD || distance + event.duration <= 0) continue;
-      const bottom = Math.max(0, distance) * METERS_PER_BEAT + 0.024;
-      const top = Math.min(LOOKAHEAD, distance + event.duration) * METERS_PER_BEAT + 0.024;
-      if (top - bottom < 0.003) continue;
+      const bounds = fallingBarBounds(event, engine.beat);
+      if (!bounds) continue;
+      const { bottom, top } = bounds;
       for (const note of event.notes) {
         if (event.hit.has(note.midi)) continue;
         const key = pianoKey(note.midi);
@@ -261,9 +263,10 @@ export function createScene(container, hud, anchor, callbacks) {
     if (showStandard && staff.draw(engine, now)) staffTexture.needsUpdate = true;
     falling.visible = showFalling;
     if (showFalling) drawBars(engine);
+    const cues = showFalling ? fallingCueNotes(engine) : null;
     for (const { key, mesh } of keys) {
       const pressed = engine.pressed.has(key.midi);
-      const target = showFalling && engine.target?.notes.find((note) => note.midi === key.midi);
+      const target = cues?.get(key.midi);
       mesh.material.color.set(pressed ? '#71ffb1' : target ? (target.hand === 'left' ? TEAL : GOLD) : key.black ? '#22252d' : '#eeebe3');
     }
     panel.draw({ ...controls, notation }, hover);
