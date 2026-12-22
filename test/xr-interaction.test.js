@@ -57,6 +57,8 @@ test('the forward panel offers hand-accessible AR practice and alignment control
   assert.ok(panelRows(true, true).flat().includes('lock'));
   assert.ok(panelRows(true, true).flat().includes('exit'));
   assert.deepEqual(panelRows(true, true)[0], ['calibrate', 'step']);
+  assert.ok(panelRows(true, true, true).flat().includes('reset-calibration'));
+  assert.ok(!panelRows(true, true).flat().includes('reset-calibration'));
   assert.ok(!actions.includes('calibrate'));
   assert.ok(!panelRows(false, true).flat().includes('step'));
   assert.ok(!panelRows(false, false).flat().includes('exit'));
