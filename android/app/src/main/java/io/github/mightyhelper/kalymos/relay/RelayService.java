@@ -31,13 +31,10 @@ import android.os.ParcelUuid;
 import android.os.SystemClock;
 
 import java.io.IOException;
-import java.text.SimpleDateFormat;
-import java.util.ArrayDeque;
-import java.util.Date;
-import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 
 /**
@@ -64,7 +61,6 @@ public final class RelayService extends Service {
 
     private static volatile RelayService instance;
     private static volatile Listener listener;
-    private static final Deque<String> LOG = new ArrayDeque<>();
     private static volatile String state = "stopped";
     private static volatile String deviceName = "";
     private static volatile String detail = "";
@@ -80,6 +76,7 @@ public final class RelayService extends Service {
     private boolean scanning;
     private boolean running;
     private boolean bondRequested;
+    private final AtomicBoolean receivedMidi = new AtomicBoolean();
 
     public static boolean isRunning() {
         return instance != null;
@@ -92,12 +89,6 @@ public final class RelayService extends Service {
     public static String summary() {
         return state + (deviceName.isEmpty() ? "" : " · " + deviceName) + (detail.isEmpty() ? "" : "\n" + detail)
                 + "\nBrowser clients: " + clients + " · note-on " + noteOns + " · note-off " + noteOffs;
-    }
-
-    public static String logText() {
-        synchronized (LOG) {
-            return String.join("\n", LOG);
-        }
     }
 
     @Override
@@ -114,6 +105,7 @@ public final class RelayService extends Service {
             server.start();
             log("WebSocket listening on ws://localhost:" + PORT);
         } catch (IOException e) {
+            RelayApplication.logError("WebSocket startup failed", e);
             setState("error", "", "Port " + PORT + " unavailable: " + e.getMessage());
         }
         BluetoothManager bm = getSystemService(BluetoothManager.class);
@@ -186,6 +178,7 @@ public final class RelayService extends Service {
         try {
             scanner.startScan(null, settings, scanCallback);
         } catch (SecurityException e) {
+            RelayApplication.logError("BLE scan could not start", e);
             setState("error", "", "Bluetooth permission missing: " + e.getMessage());
             return;
         }
@@ -205,7 +198,8 @@ public final class RelayService extends Service {
         scanning = false;
         try {
             scanner.stopScan(scanCallback);
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            RelayApplication.logError("BLE scan could not stop", e);
         }
     }
 
@@ -248,7 +242,8 @@ public final class RelayService extends Service {
         try {
             gatt.disconnect();
             gatt.close();
-        } catch (RuntimeException ignored) {
+        } catch (RuntimeException e) {
+            RelayApplication.logError("GATT cleanup failed", e);
         }
         gatt = null;
     }
@@ -308,9 +303,12 @@ public final class RelayService extends Service {
                 } else if (!bondRequested) {
                     bondRequested = true;
                     log("Subscribe failed (status " + status + "); requesting bond");
-                    g.getDevice().createBond();
+                    log("BLE bond request accepted: " + g.getDevice().createBond());
                     handler.postDelayed(() -> {
-                        if (g == gatt) subscribe(g, descriptor.getCharacteristic());
+                        if (g == gatt) {
+                            log("BLE bond state before retry: " + g.getDevice().getBondState());
+                            subscribe(g, descriptor.getCharacteristic());
+                        }
                     }, RETRY_MS);
                 } else {
                     retryLater("Could not subscribe to MIDI notifications (status " + status + ")");
@@ -351,6 +349,7 @@ public final class RelayService extends Service {
     private void relay(byte[] packet) {
         long now = System.currentTimeMillis();
         for (int[] msg : BleMidiParser.parse(packet)) {
+            if (receivedMidi.compareAndSet(false, true)) RelayApplication.log("First BLE MIDI message received");
             count(msg);
             server.broadcast(BleMidiParser.toJson(msg, now, false));
         }
@@ -396,11 +395,7 @@ public final class RelayService extends Service {
     }
 
     private static void log(String line) {
-        String t = new SimpleDateFormat("HH:mm:ss.SSS", Locale.ROOT).format(new Date());
-        synchronized (LOG) {
-            LOG.addFirst(t + "  " + line);
-            while (LOG.size() > 150) LOG.removeLast();
-        }
+        RelayApplication.log(line);
         notifyListener();
     }
 
