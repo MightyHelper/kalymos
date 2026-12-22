@@ -1,6 +1,5 @@
 import { BLACK_KEY_Z, pianoKey } from './piano-layout.js';
 
-const MAX_SAMPLES = 40;
 const MIN_STRIKE_METERS = 0.004;
 const MIN_SPAN_METERS = 0.15;
 const OUTLIER_DISTANCE_METERS = 0.025;
@@ -140,8 +139,7 @@ export class KeyboardCalibration {
     if (!position) return 'no-fingertip';
     const { x, y, z } = position;
     this.#samples.push({ midi, position: { x, y, z } });
-    if (this.#samples.length > MAX_SAMPLES) this.#samples.shift();
-    this.fit = fitKeyboardPose(this.#samples);
+    this.fit = fitKeyboardPose(this.#samples) ?? this.fit;
     return 'accepted';
   }
 }

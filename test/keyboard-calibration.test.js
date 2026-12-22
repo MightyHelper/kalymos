@@ -100,7 +100,7 @@ test('fits multiple outliers using a majority of widely spread measurements', ()
   near(fit.rmsError, 0);
 });
 
-test('accepts any note, retains narrow samples while waiting for a wider span, and rolls over at 40', () => {
+test('accepts any note and keeps widely spaced measurements after many local presses', () => {
   const calibration = new KeyboardCalibration();
   const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0.2 };
   const strike = (midi) => [{ ...sample(midi, pose).position, dy: -0.008 }];
@@ -113,11 +113,28 @@ test('accepts any note, retains narrow samples while waiting for a wider span, a
   assert.equal(calibration.fit, null);
   assert.equal(calibration.capture(37, strike(37)), 'accepted');
   near(calibration.fit.rmsError, 0);
-  for (let i = 0; i < 40; i++) assert.equal(calibration.capture(73, strike(73)), 'accepted');
-  assert.equal(calibration.sampleCount, 40);
-  assert.equal(calibration.fit, null);
+  for (let i = 0; i < 60; i++) {
+    assert.equal(calibration.capture(73, strike(73)), 'accepted');
+    near(calibration.fit.rmsError, 0);
+    near(calibration.fit.yaw, pose.yaw);
+  }
+  assert.equal(calibration.sampleCount, 63);
+  assert.equal(calibration.fit.inliers, 63);
   assert.equal(calibration.capture(48, strike(48)), 'accepted');
   near(calibration.fit.rmsError, 0);
+});
+
+test('keeps the last valid pose if later measurements make the fit degenerate', () => {
+  const calibration = new KeyboardCalibration();
+  const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0 };
+  const strike = (midi) => [{ ...sample(midi, pose).position, dy: -0.008 }];
+  calibration.capture(60, strike(60));
+  calibration.capture(72, strike(72));
+  calibration.capture(60, strike(72));
+  const lastFit = calibration.fit;
+  assert.equal(calibration.capture(72, strike(60)), 'accepted');
+  assert.equal(calibration.sampleCount, 4);
+  assert.equal(calibration.fit, lastFit);
 });
 
 test('uses the nearest downward strike to the predicted key instead of the fastest or lowest finger', () => {
