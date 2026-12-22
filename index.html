@@ -1,124 +1,73 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Kalymos · MIDI tester</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 28V6l7 7h10l7-7v22z' fill='%23c9a96e'/%3E%3C/svg%3E">
-<style>
-  :root { --bg:#0e0f12; --panel:#17191e; --line:#262a31; --text:#e8e6e1; --dim:#8b8f98; --gold:#c9a96e; --pass:#5fc28a; --fail:#e0675f; --wait:#d9b44a; }
-  * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--text); font:18px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
-  main { max-width:960px; margin:0 auto; padding:24px 20px 60px; }
-  header { display:flex; align-items:center; gap:14px; margin-bottom:20px; }
-  header svg { width:34px; height:34px; }
-  h1 { font-size:24px; font-weight:600; margin:0; letter-spacing:.02em; }
-  h1 span { color:var(--dim); font-weight:400; }
-  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.12em; color:var(--dim); margin:0 0 12px; font-weight:600; }
-  .build { margin-left:auto; color:var(--dim); font:13px ui-monospace,monospace; text-align:right; }
-  section { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
-  #verdict, .verdict { display:flex; align-items:center; gap:16px; font-size:22px; font-weight:600; }
-  #verdict .badge, .verdict .badge { padding:6px 16px; border-radius:999px; font-size:18px; letter-spacing:.08em; }
-  .pass .badge { background:var(--pass); color:#0b1a11; }
-  .fail .badge { background:var(--fail); color:#1f0b09; }
-  .waiting .badge { background:var(--wait); color:#1d1606; }
-  #next, .next { margin:10px 0 0; color:var(--text); font-weight:400; font-size:17px; }
-  .buttons { display:flex; flex-wrap:wrap; gap:12px; margin-top:16px; }
-  button { font:inherit; font-size:18px; padding:14px 22px; border-radius:12px; border:1px solid var(--line); background:#22252c; color:var(--text); cursor:pointer; min-height:56px; }
-  button.primary { background:var(--gold); color:#16120a; border-color:var(--gold); font-weight:600; }
-  button:disabled { opacity:.45; cursor:default; }
-  ol.checks { list-style:none; margin:0; padding:0; }
-  .checks li { display:flex; gap:12px; padding:9px 0; border-bottom:1px solid var(--line); }
-  .checks li:last-child { border-bottom:0; }
-  .checks .mark { width:64px; flex:none; font:600 13px ui-monospace,monospace; padding-top:3px; }
-  .checks .pass .mark { color:var(--pass); } .checks .fail .mark { color:var(--fail); } .checks .waiting .mark { color:var(--wait); }
-  .checks .fix { color:var(--dim); font-size:15px; }
-  table { width:100%; border-collapse:collapse; font-size:16px; }
-  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); }
-  th { color:var(--dim); font-weight:500; font-size:13px; text-transform:uppercase; letter-spacing:.08em; }
-  tr.casio td:first-child { color:var(--gold); font-weight:600; }
-  .empty { color:var(--dim); }
-  #keys { display:flex; height:70px; gap:1px; margin-bottom:12px; }
-  #keys div { flex:1; background:#d8d4cc; border-radius:0 0 3px 3px; }
-  #keys div.black { background:#30333a; height:62%; }
-  #keys div.on { background:var(--gold); }
-  #log, .log { font:14px/1.5 ui-monospace,monospace; max-height:320px; overflow:auto; margin:0; white-space:pre-wrap; }
-  .log .on { color:var(--pass); } .log .off { color:#7fa7d9; } .log .cc { color:var(--gold); }
-  .counts { color:var(--dim); font-size:15px; margin-bottom:8px; }
-  .row { display:flex; justify-content:space-between; align-items:baseline; }
-  .intro { color:var(--dim); font-size:15px; margin:0 0 12px; }
-  small.ua { color:var(--dim); font:12px ui-monospace,monospace; word-break:break-all; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0e0f12">
+  <title>Kalymos · XR Sight-Reading</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M4 28V6l7 7h10l7-7v22z' fill='%23c9a96e'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./sight-reading.css">
 </head>
 <body>
-<main>
-  <header>
-    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28V6l7 7h10l7-7v22z" fill="none" stroke="#c9a96e" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="19" r="1.6" fill="#c9a96e"/><circle cx="20" cy="19" r="1.6" fill="#c9a96e"/></svg>
-    <h1>Kalymos <span>MIDI tester</span></h1>
-    <div class="build">main @ <span id="build">…</span><br><a href="#" id="reload" style="color:var(--gold)">reload fresh</a></div>
-  </header>
+  <main>
+    <header>
+      <div class="brand">
+        <svg width="32" height="32" aria-hidden="true" viewBox="0 0 32 32"><path fill="currentColor" d="M4 28V6l7 7h10l7-7v22z"/></svg>
+        <h1>Kalymos <span>XR Sight-Reading</span></h1>
+      </div>
+      <a href="./tester.html">MIDI tester</a>
+    </header>
 
-  <section id="verdict-box" class="waiting">
-    <div id="verdict"><span class="badge" id="badge">WAITING</span><span id="verdict-text">Tap “Request MIDI access” to start.</span></div>
-    <p id="next"></p>
-    <div class="buttons">
-      <button class="primary" id="request">Request MIDI access</button>
-      <button id="rescan" disabled>Rescan</button>
-      <button id="reset">Reset results</button>
-    </div>
-  </section>
+    <section id="hud" class="hud" aria-label="Practice controls">
+      <div class="toolbar">
+        <label>Piece <select id="piece"></select></label>
+        <label>Notation
+          <select id="notation"><option>Standard</option><option>Synthesia</option><option>Both</option></select>
+        </label>
+        <label>Practice
+          <select id="mode"><option value="wait">Wait for notes</option><option value="flow">Rhythm flow</option></select>
+        </label>
+        <label>Tempo <span class="tempo"><input id="bpm" type="range" min="40" max="180" value="72"><output id="tempo" for="bpm">72 BPM</output></span></label>
+      </div>
+      <div id="generator" class="actions" hidden>
+        <label>Difficulty
+          <select id="difficulty"><option value="beginner">Beginner</option><option value="intermediate">Intermediate</option><option value="advanced">Advanced</option></select>
+        </label>
+        <button type="button" id="generate">New exercise</button>
+      </div>
+      <div class="actions">
+        <button type="button" id="play">Play</button>
+        <button type="button" id="restart">Restart</button>
+        <button type="button" id="enter" class="primary" disabled>Enter AR</button>
+        <button type="button" id="web-midi" hidden>Enable Web MIDI</button>
+        <span id="midi-status" class="badge" role="status">Connecting to piano…</span>
+      </div>
+      <details>
+        <summary>Keyboard alignment</summary>
+        <p>In AR, use the panel on your right to select <strong>Align / Pin</strong>, then aim at the center of the real keys and pinch. Alignment locks after placement. Repeat if you move the keyboard.</p>
+        <div class="actions">
+          <button type="button" id="align" aria-pressed="false">Align on entry</button>
+          <button type="button" id="pin" hidden disabled>Pin to keyboard</button>
+          <button type="button" data-axis="x" data-delta="-0.02">Left</button>
+          <button type="button" data-axis="x" data-delta="0.02">Right</button>
+          <button type="button" data-axis="y" data-delta="0.02">Up</button>
+          <button type="button" data-axis="y" data-delta="-0.02">Down</button>
+          <button type="button" data-axis="z" data-delta="-0.02">Away</button>
+          <button type="button" data-axis="z" data-delta="0.02">Closer</button>
+          <button type="button" data-axis="yaw" data-delta="0.035">Turn left</button>
+          <button type="button" data-axis="yaw" data-delta="-0.035">Turn right</button>
+        </div>
+        <p id="offset"></p>
+      </details>
+      <p id="xr-status" role="status">Checking AR support…</p>
+    </section>
 
-  <section>
-    <h2>Checklist</h2>
-    <ol id="checks" class="checks"></ol>
-  </section>
-
-  <section>
-    <h2>MIDI inputs</h2>
-    <table><thead><tr><th>Name</th><th>Manufacturer</th><th>State</th><th>Connection</th></tr></thead><tbody id="inputs"><tr><td colspan="4" class="empty">No access yet.</td></tr></tbody></table>
-  </section>
-
-  <section>
-    <div class="row"><h2>Events</h2><span class="counts" id="counts"></span></div>
-    <div id="keys" aria-hidden="true"></div>
-    <pre id="log" class="log"><span class="empty">Press a key on the piano.</span></pre>
-  </section>
-
-  <section id="relay">
-    <h2>Quest relay app (Bluetooth to WebSocket)</h2>
-    <p class="intro">Quest Browser has no Web Bluetooth and Horizon OS will not register the WU-BT10 as a MIDI device, so the "Kalymos MIDI relay" app connects to the adapter itself and streams MIDI to this page over <code>ws://localhost:8765</code>. Install the APK, open it (it starts relaying on launch), then come back here.</p>
-    <div id="relay-verdict-box" class="waiting">
-      <div class="verdict"><span class="badge" id="relay-badge">WAITING</span><span id="relay-verdict-text"></span></div>
-      <p class="next" id="relay-next"></p>
-    </div>
-    <div class="buttons">
-      <button class="primary" id="relay-connect">Connect relay</button>
-      <button id="relay-disconnect" disabled>Disconnect</button>
-    </div>
-    <ol class="checks" id="relay-checks" style="margin-top:16px"></ol>
-    <div class="row"><span class="counts" id="relay-device">Relay: idle</span><span class="counts" id="relay-counts"></span></div>
-    <pre class="log" id="relay-log"><span class="empty">Relay events appear here.</span></pre>
-  </section>
-
-  <section id="ble">
-    <h2>Experimental: direct Bluetooth (Web Bluetooth)</h2>
-    <p class="intro">Quest has no system pairing screen for BLE MIDI, so the Web MIDI path above may never see the WU-BT10. This bypass connects to the adapter straight from the page over Web Bluetooth and reads the standard BLE MIDI service. Close Casio Music Space and disconnect other devices first: the adapter takes one MIDI connection at a time.</p>
-    <div id="ble-verdict-box" class="waiting">
-      <div class="verdict"><span class="badge" id="ble-badge">WAITING</span><span id="ble-verdict-text"></span></div>
-      <p class="next" id="ble-next"></p>
-    </div>
-    <div class="buttons">
-      <button class="primary" id="ble-connect">Connect WU-BT10</button>
-      <button id="ble-any">Show all devices</button>
-      <button id="ble-disconnect" disabled>Disconnect</button>
-    </div>
-    <ol class="checks" id="ble-checks" style="margin-top:16px"></ol>
-    <div class="row"><span class="counts" id="ble-device">No device.</span><span class="counts" id="ble-counts"></span></div>
-    <pre class="log" id="ble-log"><span class="empty">Bluetooth events appear here.</span></pre>
-  </section>
-
-  <small class="ua" id="ua"></small>
-</main>
-<script type="module">import(`./app.js?t=${Date.now()}`);</script>
+    <section class="preview" aria-label="3D practice preview">
+      <div class="preview-label"><span>Practice studio</span><output id="stats">0 hits · 0 misses</output></div>
+      <div id="scene"></div>
+      <p class="hint">Typing keys: <kbd>A S D F G H J K L ;</kbd> (C4–E5) · <kbd>W E T Y U O P</kbd> (sharps) · <kbd>Z</kbd>/<kbd>X</kbd> octave down/up. In Wait, play the highlighted notes to advance. In Rhythm Flow, press Play for a two-beat lead-in.</p>
+    </section>
+  </main>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>
