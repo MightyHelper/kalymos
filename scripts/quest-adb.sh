@@ -25,7 +25,8 @@ case $2 in
             previous) file=relay.log.1 ;;
             *) usage ;;
         esac
-        args=(exec-out run-as io.github.mightyhelper.kalymos.relay cat "files/$file")
+        package=io.github.mightyhelper.kalymos.relay
+        args=(exec-out run-as "$package" cat "files/$file")
         ;;
     *) usage ;;
 esac
@@ -33,6 +34,10 @@ esac
 adb connect "$target" >&2
 if [[ $(adb -s "$target" get-state) != device ]]; then
     echo "Quest is not authorized or reachable at $target." >&2
+    exit 1
+fi
+if [[ $2 == dump ]] && ! adb -s "$target" shell run-as "$package" test -f "files/$file"; then
+    echo "Log file is not available: files/$file" >&2
     exit 1
 fi
 exec adb -s "$target" "${args[@]}"
