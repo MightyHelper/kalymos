@@ -1,5 +1,9 @@
 const STORAGE_KEY = 'kalymos.keyboard-offset';
 const ZERO = { x: 0, y: 0, z: 0, yaw: 0 };
+const STEPS = {
+  coarse: { distance: 0.05, angle: 5 * Math.PI / 180 },
+  fine: { distance: 0.005, angle: 0.5 * Math.PI / 180 },
+};
 
 function applyOffset({ x, y, z, yaw }, { x: dx, y: dy, z: dz, yaw: turn }) {
   return {
@@ -15,6 +19,8 @@ function removeOffset(pose, offset) {
 }
 
 export class AnchorController {
+  step = 'coarse';
+
   constructor(storage, makeTransform = (position, orientation) => new XRRigidTransform(position, orientation)) {
     this.storage = storage;
     this.makeTransform = makeTransform;
@@ -49,6 +55,15 @@ export class AnchorController {
     } catch {
       // The offset still works for this page.
     }
+  }
+
+  toggleStep() {
+    this.step = this.step === 'coarse' ? 'fine' : 'coarse';
+  }
+
+  nudgeStep(axis, direction) {
+    const { angle, distance } = STEPS[this.step];
+    this.nudge(axis, direction * (axis === 'yaw' ? angle : distance));
   }
 
   setAligning(aligning) {

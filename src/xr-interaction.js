@@ -5,7 +5,7 @@ const PRACTICE_ROWS = [
   ['play', 'restart'], ['slower', 'faster'], ['notation', 'mode'], ['piece'], ['align', 'exit'],
 ];
 const ALIGN_ROWS = [
-  ['left', 'right'], ['up', 'down'], ['away', 'closer'], ['turn-left', 'turn-right'], ['lock', 'exit'],
+  ['calibrate', 'step'], ['left', 'right'], ['up', 'down'], ['away', 'closer'], ['turn-left', 'turn-right'], ['lock', 'exit'],
 ];
 
 export function panelRows(immersive, aligning) {

@@ -45,18 +45,19 @@
       <div class="xr-setup">
         <details>
           <summary>Keyboard alignment</summary>
-          <p>In AR, select <strong>Align / Pin</strong> on the panel above the keys. Lift your hand clear of the keys, aim at their center and pinch to preview placement. Adjust it as needed, then select <strong>Lock &amp; pin</strong>.</p>
+          <p>In AR, select <strong>Align / Pin</strong>, then <strong>Calibrate (Play)</strong>. Play each prompted note on your connected piano. For manual placement, lift your hand clear of the keys, aim at their center and pinch. Select <strong>Step: Fine</strong> for 5 mm and 0.5° adjustments, then <strong>Lock &amp; pin</strong>.</p>
           <div class="actions">
             <button type="button" id="align" aria-pressed="false">Align on entry</button>
             <button type="button" id="pin" hidden disabled>Pin to keyboard</button>
-            <button type="button" data-axis="x" data-delta="-0.02">Left</button>
-            <button type="button" data-axis="x" data-delta="0.02">Right</button>
-            <button type="button" data-axis="y" data-delta="0.02">Up</button>
-            <button type="button" data-axis="y" data-delta="-0.02">Down</button>
-            <button type="button" data-axis="z" data-delta="-0.02">Away</button>
-            <button type="button" data-axis="z" data-delta="0.02">Closer</button>
-            <button type="button" data-axis="yaw" data-delta="0.035">Turn left</button>
-            <button type="button" data-axis="yaw" data-delta="-0.035">Turn right</button>
+            <button type="button" id="alignment-step">Step: Coarse</button>
+            <button type="button" data-placement="left">Left</button>
+            <button type="button" data-placement="right">Right</button>
+            <button type="button" data-placement="up">Up</button>
+            <button type="button" data-placement="down">Down</button>
+            <button type="button" data-placement="away">Away</button>
+            <button type="button" data-placement="closer">Closer</button>
+            <button type="button" data-placement="turn-left">Turn left</button>
+            <button type="button" data-placement="turn-right">Turn right</button>
           </div>
           <p id="offset"></p>
         </details>

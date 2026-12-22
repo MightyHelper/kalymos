@@ -56,6 +56,26 @@ test('pinning requires explicit alignment, locks, and uses tracked anchor poses'
   assert.equal(controller.placement, null);
 });
 
+test('coarse and fine nudges apply the selected translation and rotation in either direction', () => {
+  const controller = new AnchorController();
+  controller.nudgeStep('x', 1);
+  controller.nudgeStep('yaw', -1);
+  assert.equal(controller.offset.x, 0.05);
+  assert.equal(controller.offset.yaw, -5 * Math.PI / 180);
+  controller.toggleStep();
+  assert.equal(controller.step, 'fine');
+  controller.nudgeStep('x', -1);
+  controller.nudgeStep('y', 1);
+  controller.nudgeStep('yaw', 1);
+  assert.ok(Math.abs(controller.offset.x - 0.045) < 1e-12);
+  assert.equal(controller.offset.y, 0.005);
+  assert.ok(Math.abs(controller.offset.yaw + 4.5 * Math.PI / 180) < 1e-12);
+  controller.nudgeStep('unknown', 1);
+  assert.equal(controller.offset.unknown, undefined);
+  controller.toggleStep();
+  assert.equal(controller.step, 'coarse');
+});
+
 test('anchor failures keep session placement and stale async results are deleted', async () => {
   const storage = { getItem: () => '{', setItem: () => { throw new Error('Blocked'); } };
   const controller = new AnchorController(storage, transform);
