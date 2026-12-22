@@ -75,3 +75,33 @@ test('anchor failures keep session placement and stale async results are deleted
   assert.equal(deleted, true);
   assert.equal(controller.anchor, null);
 });
+
+test('aiming changes the rig without locking; Lock anchors the displayed pose including offsets', async () => {
+  const controller = new AnchorController(undefined, transform);
+  const position = { x: 1, y: 0.85, z: -1 };
+  const yaw = Math.PI / 2;
+  controller.base = base;
+  controller.nudge('x', 0.04);
+  controller.nudge('y', 0.05);
+  controller.nudge('yaw', 0.1);
+  controller.previewPlacement({ ...position, yaw });
+  assert.notEqual(controller.placement.x, position.x);
+  controller.setAligning(true);
+  controller.previewPlacement({ ...position, yaw });
+  assert.deepEqual(controller.placement, { ...position, yaw });
+  assert.equal(controller.aligning, true);
+  const space = {};
+  const anchor = { anchorSpace: {}, delete: () => {} };
+  let pose;
+  const frame = {
+    createAnchor: async (requested) => { pose = requested; return anchor; },
+    trackedAnchors: new Set([anchor]),
+    getPose: () => ({ transform: pose }),
+  };
+  await controller.pin(frame, space);
+  assert.deepEqual(pose.position, position);
+  assert.equal(controller.aligning, false);
+  assert.ok(Math.abs(controller.update(frame, space).yaw - yaw) < 1e-12);
+  assert.ok(Math.abs(controller.placement.x - position.x) < 1e-12);
+  assert.ok(Math.abs(controller.placement.z - position.z) < 1e-12);
+});

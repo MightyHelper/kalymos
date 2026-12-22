@@ -1,6 +1,7 @@
 import { pianoKey } from './piano-layout.js';
 
 const MAX_XR_FRAME_GAP_MS = 500;
+const HIT_WINDOW_EPSILON_MS = 1e-6;
 
 export class PracticeEngine {
   pressed = new Set();
@@ -35,6 +36,18 @@ export class PracticeEngine {
   get target() { return this.events[this.index]; }
   get done() { return this.index >= this.events.length; }
   get msPerBeat() { return 60000 / this.bpm; }
+  get flowHitWindowBeats() { return (this.hitWindowMs + HIT_WINDOW_EPSILON_MS) / this.msPerBeat; }
+  get acceptingFlowInput() {
+    return this.started !== null && this.paused === null && this.beat >= -this.flowHitWindowBeats;
+  }
+
+  flowHitEvents() {
+    if (!this.acceptingFlowInput) return [];
+    const window = this.flowHitWindowBeats;
+    return this.events.slice(this.index)
+      .filter((event) => Math.abs(event.beat - this.beat) <= window)
+      .sort((a, b) => Math.abs(a.beat - this.beat) - Math.abs(b.beat - this.beat));
+  }
 
   snapshot() {
     return {
@@ -103,7 +116,7 @@ export class PracticeEngine {
     }
     this.elapsedMs += Math.max(0, delta + Math.min(0, this.beat) * this.msPerBeat);
     this.beat += delta / this.msPerBeat;
-    while (this.target && (this.beat - this.target.beat) * this.msPerBeat > this.hitWindowMs) {
+    while (this.target && this.beat - this.target.beat > this.flowHitWindowBeats) {
       const target = this.target;
       if (target.hit.size < target.notes.length) {
         this.miss(target.notes.length - target.hit.size, nowMs, target);
@@ -130,13 +143,12 @@ export class PracticeEngine {
     if (this.xrActive) this.#pauseOnXRFrameGap(nowMs);
     else this.update(nowMs);
     if (this.started === null || this.paused !== null || this.done) return;
-    if (this.mode === 'flow' && this.beat < -this.hitWindowMs / this.msPerBeat) return;
-    const target = this.mode === 'wait' ? this.target : this.events.slice(this.index)
-      .filter((event) => !event.hit.has(midi) && event.notes.some((note) => note.midi === midi))
-      .filter((event) => Math.abs(event.beat - this.beat) * this.msPerBeat <= this.hitWindowMs)
-      .sort((a, b) => Math.abs(a.beat - this.beat) - Math.abs(b.beat - this.beat))[0];
+    if (this.mode === 'flow' && !this.acceptingFlowInput) return;
+    const target = this.mode === 'wait' ? this.target : this.flowHitEvents().find(
+      (event) => !event.hit.has(midi) && event.notes.some((note) => note.midi === midi),
+    );
     if (!target || !target.notes.some((note) => note.midi === midi)) {
-      this.miss(1, nowMs, this.target);
+      this.miss(1, nowMs, this.target, midi);
       return;
     }
     if (target.hit.has(midi)) return;
@@ -151,10 +163,10 @@ export class PracticeEngine {
     this.pressed.delete(midi);
   }
 
-  miss(count, nowMs, event) {
+  miss(count, nowMs, event, midi) {
     this.misses += count;
     this.streak = 0;
-    this.feedback = { type: 'miss', event, at: nowMs };
+    this.feedback = { type: 'miss', event, at: nowMs, count, midi };
   }
 
   advance(nowMs) {

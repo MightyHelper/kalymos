@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PIANO_KEYS, PIANO_WIDTH, pianoKey } from '../src/piano-layout.js';
+import { PIANO_KEYS, PIANO_WIDTH, pianoKey, pianoKeyColor } from '../src/piano-layout.js';
 
 test('the 88-key rail spans 1.224m from A0 to C8 with 52 white keys', () => {
   const whites = PIANO_KEYS.filter((key) => !key.black);
@@ -18,4 +18,14 @@ test('the 88-key rail spans 1.224m from A0 to C8 with 52 white keys', () => {
 
 test('notes outside the rail and non-integer notes have no key', () => {
   for (const note of [20, 109, undefined, NaN, '60', 60.25]) assert.equal(pianoKey(note), null);
+});
+
+test('a due note overrides the sustained tint unless the key is physically pressed', () => {
+  const key = pianoKey(60);
+  const cue = '#e6be72';
+  assert.equal(pianoKeyColor(key, true, cue, true), '#71ffb1');
+  assert.equal(pianoKeyColor(key, false, cue, true), cue);
+  assert.equal(pianoKeyColor(key, false, undefined, true), '#ac99c5');
+  assert.equal(pianoKeyColor(key, false, undefined, false), '#eeebe3');
+  assert.equal(pianoKeyColor(pianoKey(61), false, undefined, false), '#22252d');
 });
