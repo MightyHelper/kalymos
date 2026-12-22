@@ -1,7 +1,11 @@
 import { pianoKey } from './piano-layout.js';
 
+const MAX_XR_FRAME_GAP_MS = 500;
+
 export class PracticeEngine {
   pressed = new Set();
+  xrActive = false;
+  xrInterrupted = false;
 
   constructor({ piece, mode = 'wait', bpm = piece.bpm, hitWindowMs = 160 }) {
     this.hitWindowMs = hitWindowMs;
@@ -32,8 +36,45 @@ export class PracticeEngine {
   get done() { return this.index >= this.events.length; }
   get msPerBeat() { return 60000 / this.bpm; }
 
+  snapshot() {
+    return {
+      started: this.started !== null, index: this.index, beat: this.beat, elapsedMs: this.elapsedMs,
+      hits: this.hits, misses: this.misses, streak: this.streak,
+      events: this.events.map(({ hit, expired }) => ({ hit: [...hit], expired })),
+    };
+  }
+
+  restore(saved) {
+    const count = (value) => Number.isSafeInteger(value) && value >= 0;
+    if (typeof saved?.started !== 'boolean' || !count(saved.index) || saved.index > this.events.length ||
+        !Number.isFinite(saved.beat) || saved.beat < (this.mode === 'flow' ? -2 : 0) ||
+        !Number.isFinite(saved.elapsedMs) || saved.elapsedMs < 0 ||
+        !count(saved.hits) || !count(saved.misses) || !count(saved.streak) || saved.streak > saved.hits ||
+        !Array.isArray(saved.events) || saved.events.length !== this.events.length) return false;
+    const hits = saved.events.map((event, i) => {
+      if (!Array.isArray(event?.hit) || typeof event.expired !== 'boolean' ||
+          !event.hit.every((midi) => this.events[i].notes.some((note) => note.midi === midi))) return null;
+      return new Set(event.hit);
+    });
+    if (hits.includes(null) || hits.reduce((n, hit) => n + hit.size, 0) !== saved.hits) return false;
+    this.events = this.events.map((event, i) => ({ ...event, hit: hits[i], expired: saved.events[i].expired }));
+    for (const field of ['index', 'beat', 'elapsedMs', 'hits', 'misses', 'streak']) this[field] = saved[field];
+    this.started = saved.started ? 0 : null;
+    this.paused = saved.started && !this.done ? 0 : null;
+    this.ended = this.done && saved.started ? 0 : null;
+    this.lastUpdate = this.feedback = null;
+    this.pressed.clear();
+    return true;
+  }
+
+  setXRState(active, interrupted = false, nowMs = 0) {
+    this.xrActive = active;
+    this.xrInterrupted = active && interrupted;
+    if (this.xrInterrupted && this.started !== null && this.paused === null && !this.done) this.paused = nowMs;
+  }
+
   start(nowMs) {
-    if (this.done || (this.started !== null && this.paused === null)) return;
+    if (this.xrInterrupted || this.done || (this.started !== null && this.paused === null)) return;
     if (this.started === null) this.started = nowMs;
     this.paused = null;
     this.lastUpdate = nowMs;
@@ -55,6 +96,10 @@ export class PracticeEngine {
     if (this.started === null || this.paused !== null || this.done) return;
     const delta = Math.max(0, nowMs - this.lastUpdate);
     this.lastUpdate = Math.max(nowMs, this.lastUpdate);
+    if (this.xrActive && delta > MAX_XR_FRAME_GAP_MS) {
+      this.paused = nowMs;
+      return;
+    }
     if (this.mode === 'wait') {
       this.elapsedMs += delta;
       return;
@@ -74,6 +119,7 @@ export class PracticeEngine {
   noteOn(midi, velocity, nowMs) {
     if (!pianoKey(midi)) return;
     if (velocity <= 0) return this.noteOff(midi);
+    if (this.xrInterrupted) return;
     if (this.pressed.has(midi)) return;
     this.pressed.add(midi);
     if (this.mode === 'wait' && this.started === null) this.start(nowMs);

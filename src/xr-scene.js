@@ -1,6 +1,7 @@
 import * as THREE from 'https://unpkg.com/three@0.170.0/build/three.module.js';
 import { PIANO_KEYS, PIANO_WIDTH, pianoKey } from './piano-layout.js';
-import { createStaffCanvas } from './staff-renderer.js';
+import { createStaffCanvas, positionStaffPlayhead, STAFF_BACKGROUND, STAFF_HEIGHT, STAFF_WIDTH } from './staff-renderer.js';
+import { observeXRSession } from './xr-session.js';
 
 const BG = '#0e0f12';
 const GOLD = '#e6be72';
@@ -83,13 +84,13 @@ export function createScene(container, hud, anchor, callbacks) {
   const resize = () => {
     if (renderer.xr.isPresenting) return;
     const { clientWidth: w, clientHeight: h } = container;
-    if (!w || !h) return;
-    camera.aspect = w / h;
+    if (w && h) camera.aspect = w / h;
+    camera.fov = 41;
     const distance = Math.max(1.38, 1.52 / camera.aspect);
     camera.position.set(0.17, distance * 0.53 + 0.24, distance);
     camera.lookAt(0.16, 0.33, -0.08);
     camera.updateProjectionMatrix();
-    renderer.setSize(w, h);
+    if (w && h) renderer.setSize(w, h);
   };
   new ResizeObserver(resize).observe(container);
   resize();
@@ -111,8 +112,17 @@ export function createScene(container, hud, anchor, callbacks) {
   const staffTexture = new THREE.CanvasTexture(staff.canvas);
   staffTexture.colorSpace = THREE.SRGBColorSpace;
   staffTexture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-  const musicStand = new THREE.Mesh(new THREE.PlaneGeometry(1.13, 0.375),
-    new THREE.MeshBasicMaterial({ map: staffTexture }));
+  const musicStand = new THREE.Group();
+  const scoreGeometry = new THREE.PlaneGeometry(STAFF_WIDTH, STAFF_HEIGHT);
+  const score = new THREE.Mesh(scoreGeometry, new THREE.MeshBasicMaterial({ map: staffTexture, transparent: true }));
+  const staffBackground = new THREE.Mesh(scoreGeometry, new THREE.MeshBasicMaterial({ color: STAFF_BACKGROUND }));
+  staffBackground.position.z = -0.002;
+  const cursorGeometry = new THREE.PlaneGeometry();
+  const highlight = new THREE.Mesh(cursorGeometry, new THREE.MeshBasicMaterial());
+  highlight.position.z = -0.001;
+  const cursorLine = new THREE.Mesh(cursorGeometry, new THREE.MeshBasicMaterial({ color: '#b4893f' }));
+  cursorLine.position.z = -0.0005;
+  musicStand.add(staffBackground, highlight, cursorLine, score);
   musicStand.rotation.x = -0.23;
   root.add(musicStand);
   const panel = controlPanel();
@@ -132,6 +142,26 @@ export function createScene(container, hud, anchor, callbacks) {
   let session;
   let requestedPin;
   let hover;
+
+  const observeSession = observeXRSession(renderer.xr, {
+    restorePreview: () => {
+      root.position.set(0, 0, 0);
+      root.rotation.y = 0;
+      root.visible = true;
+      renderer.setClearAlpha(1);
+      resize();
+    },
+    onVisibility: (interrupted) => callbacks.engine().setXRState(true, interrupted, performance.now()),
+    onEnd: () => {
+      session?.removeEventListener('select', select);
+      session = null;
+      hover = undefined;
+      requestedPin = null;
+      anchor.reset();
+      callbacks.onEnd();
+      callbacks.engine().setXRState(false);
+    },
+  });
 
   function drawBars(engine) {
     let count = 0;
@@ -258,7 +288,10 @@ export function createScene(container, hud, anchor, callbacks) {
     const showFalling = notation !== 'Standard';
     musicStand.visible = showStandard;
     musicStand.position.set(0, showFalling ? 0.64 : 0.31, -0.17);
-    if (showStandard && staff.draw(engine, now)) staffTexture.needsUpdate = true;
+    if (showStandard) {
+      if (staff.draw(engine, now)) staffTexture.needsUpdate = true;
+      positionStaffPlayhead(staff.playhead, highlight, cursorLine);
+    }
     falling.visible = showFalling;
     if (showFalling) drawBars(engine);
     for (const { key, mesh } of keys) {
@@ -277,24 +310,17 @@ export function createScene(container, hud, anchor, callbacks) {
         domOverlay: { root: hud },
       });
       session.addEventListener('select', select);
-      session.addEventListener('end', () => {
-        session = null;
-        hover = undefined;
-        requestedPin = null;
-        anchor.reset();
-        root.position.set(0, 0, 0);
-        root.rotation.y = 0;
-        root.visible = true;
-        renderer.setClearAlpha(1);
-        resize();
-        callbacks.onEnd();
-      }, { once: true });
+      const unobserve = observeSession(session);
       anchor.setAligning(aligning);
       try {
         await renderer.xr.setSession(session);
         renderer.setClearAlpha(0);
       } catch (error) {
-        await session?.end();
+        try { await session?.end(); } finally {
+          unobserve();
+          session = null;
+          callbacks.engine().setXRState(false);
+        }
         throw error;
       }
     },

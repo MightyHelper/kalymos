@@ -72,3 +72,54 @@ test('empty exercises and invalid input do not score', () => {
   assert.throws(() => engine.setTempo(0, 200), RangeError);
   assert.throws(() => engine.reset({ mode: 'unknown' }), RangeError);
 });
+
+test('XR interruption pauses without counting elapsed time or scoring MIDI until visible', () => {
+  const engine = new PracticeEngine({ piece, mode: 'flow' });
+  engine.setXRState(true);
+  engine.start(0);
+  for (let t = 500; t <= 2000; t += 500) engine.update(t);
+  engine.noteOn(60, 80, 2000);
+  engine.setXRState(true, true, 2600);
+  engine.start(3000);
+  engine.noteOn(64, 80, 3100);
+  engine.update(5500);
+  assert.equal(engine.beat, 0);
+  assert.equal(engine.index, 0);
+  assert.equal(engine.hits, 1);
+  assert.equal(engine.misses, 0);
+  engine.setXRState(true, false, 6000);
+  assert.equal(engine.paused, 2600);
+  engine.start(6000);
+  engine.noteOn(64, 80, 6080);
+  assert.equal(engine.index, 1);
+  assert.equal(engine.misses, 0);
+});
+
+test('unexpected XR frame gaps pause before expiring notes, but desktop updates are unchanged', () => {
+  const engine = new PracticeEngine({ piece, mode: 'flow' });
+  engine.setXRState(true);
+  engine.start(0);
+  engine.update(500);
+  assert.equal(engine.beat, -1.5);
+  engine.noteOn(60, 80, 4500);
+  assert.equal(engine.paused, 4500);
+  assert.equal(engine.beat, -1.5);
+  assert.equal(engine.misses, 0);
+  assert.equal(engine.elapsedMs, 0);
+  engine.setXRState(false);
+  engine.start(5000);
+  engine.update(9000);
+  assert.equal(engine.misses, 3);
+});
+
+test('an empty or unstarted XR attempt does not start from hidden MIDI input', () => {
+  for (const nextPiece of [piece, { ...piece, events: [] }]) {
+    const engine = new PracticeEngine({ piece: nextPiece });
+    engine.setXRState(true, true, 10);
+    engine.noteOn(60, 80, 20);
+    engine.start(25);
+    assert.equal(engine.started, null);
+    assert.equal(engine.hits, 0);
+    assert.equal(engine.pressed.size, 0);
+  }
+});
