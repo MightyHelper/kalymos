@@ -15,6 +15,7 @@ import android.bluetooth.BluetoothGattDescriptor;
 import android.bluetooth.BluetoothGattService;
 import android.bluetooth.BluetoothManager;
 import android.bluetooth.BluetoothProfile;
+import android.bluetooth.BluetoothStatusCodes;
 import android.bluetooth.le.BluetoothLeScanner;
 import android.bluetooth.le.ScanCallback;
 import android.bluetooth.le.ScanRecord;
@@ -266,7 +267,7 @@ public final class RelayService extends Service {
                 if (newState == BluetoothProfile.STATE_CONNECTED) {
                     setState("connected", deviceName, "Requesting MTU");
                     g.requestConnectionPriority(BluetoothGatt.CONNECTION_PRIORITY_HIGH);
-                    if (!g.requestMtu(247)) g.discoverServices();
+                    if (!g.requestMtu(247) && !g.discoverServices()) retryLater("Service discovery did not start");
                 } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
                     retryLater("Disconnected (GATT status " + status + ")");
                 }
@@ -337,12 +338,14 @@ public final class RelayService extends Service {
             setState("streaming", deviceName, "No CCCD descriptor; notifications may still arrive.");
             return;
         }
+        boolean queued;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+            queued = g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS;
         } else {
             d.setValue(BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
-            g.writeDescriptor(d);
+            queued = g.writeDescriptor(d);
         }
+        if (!queued) retryLater("Could not request MIDI notifications");
     }
 
     private void relay(byte[] packet) {
