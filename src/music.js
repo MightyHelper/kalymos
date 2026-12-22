@@ -89,7 +89,7 @@ export function generateExercise(difficulty, seed) {
     const next = event(beat, useRight ? notes : [], useRight ? lower : notes, duration);
     if (spelling) {
       const [midi, upper] = notes;
-      const groupKey = Math.floor(beat / meter) + '/' + (midi % 12);
+      const groupKey = Math.floor(beat / meter) + '/' + midi;
       const group = chromaticGroups.get(groupKey) ?? { spelling, notes: [] };
       if (upper !== undefined && staffNote(midi, 'treble', 'b').step === staffNote(upper, 'treble').step) {
         group.spelling = '#';

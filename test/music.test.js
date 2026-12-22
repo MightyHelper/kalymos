@@ -74,3 +74,11 @@ test('a chromatic pitch keeps its spelling within a measure, including a respell
     assert.deepEqual(repeated.map((note) => [note.midi, note.spelling]), [[midi, '#'], [midi, '#']]);
   }
 });
+
+test('a chord respelling does not change the spelling in another octave of its measure', () => {
+  const { events } = generateExercise('advanced', 8950);
+  const chord = events.find(({ beat }) => beat === 8).notes.filter(({ hand }) => hand === 'right');
+  const lower = events.find(({ beat }) => beat === 11).notes[0];
+  assert.deepEqual(chord.map(({ midi, spelling }) => [midi, spelling]), [[75, '#'], [76, undefined]]);
+  assert.deepEqual([lower.midi, lower.spelling], [63, 'b']);
+});
