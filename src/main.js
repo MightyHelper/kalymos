@@ -74,7 +74,7 @@ function fitLabel(fit) {
 
 function calibrationPrompt() {
   if (!calibration) return '';
-  if (calibration.complete) return fitLabel(calibration.fit) + ' · LOCKING…';
+  if (calibration.complete) return fitLabel(calibration.fit) + (calibration.shouldAutoLock ? ' · LOCKING…' : ' · RETRY');
   const prompt = 'PLAY ' + noteName(calibration.note) + ' (' + (calibration.index + 1) + '/' + CALIBRATION_NOTES.length + ')';
   if (calibrationHint) return calibrationHint + ' · ' + prompt;
   return calibration.fit ? prompt + ' · ' + fitLabel(calibration.fit) : prompt;
@@ -193,10 +193,11 @@ function action(name) {
   } else if (name === 'lock' && immersive) {
     lockPlacement();
   } else if (name === 'calibrate' && immersive && anchor.aligning) {
-    if (calibration) stopCalibration();
+    if (calibration && !calibration.complete) stopCalibration();
     else {
       engine.pause(performance.now());
       practice.save();
+      calibrationHint = '';
       calibrationResult = '';
       calibration = new KeyboardCalibration();
     }
@@ -241,7 +242,7 @@ const enableWebMidi = connectMidi({
         result === 'no-fit' ? 'MOVE TO THE PROMPTED KEY' : '';
       if (result === 'accepted') {
         if (calibration.fit) anchor.previewPlacement(calibration.fit);
-        if (calibration.complete) lockPlacement();
+        if (calibration.shouldAutoLock) lockPlacement();
       }
       renderControls();
       return;
@@ -304,6 +305,7 @@ async function initialize() {
         mode: engine.mode, title: engine.piece.title,
         aligning: anchor.aligning, immersive, sustainedKeys,
         calibrationPrompt: calibrationPrompt(), stepLabel: stepLabel(),
+        calibrationButton: !calibration ? 'Calibrate (Play)' : calibration.complete ? 'Retry calibration' : 'Stop calibration',
         placementStatus: anchor.pending ? 'PINNING…' :
           calibrationResult || (anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : ''),
       }),

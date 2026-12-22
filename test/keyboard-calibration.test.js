@@ -80,6 +80,20 @@ test('collects prompted notes in order, previews after two, and completes after 
     else near(calibration.fit.rmsError, 0);
   });
   assert.equal(calibration.complete, true);
+  assert.equal(calibration.shouldAutoLock, true);
   assert.equal(calibration.note, undefined);
   assert.equal(calibration.capture(84, sample(84, pose).position), 'wrong-note');
+});
+
+test('a completed calibration with over 80 mm RMS error does not auto-lock', () => {
+  const calibration = new KeyboardCalibration();
+  const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0.2 };
+  CALIBRATION_NOTES.forEach((midi, index) => {
+    const { position } = sample(midi, pose);
+    if (index === 4) position.y += 0.25;
+    assert.equal(calibration.capture(midi, position), 'accepted');
+    assert.equal(calibration.shouldAutoLock, false);
+  });
+  assert.equal(calibration.complete, true);
+  near(calibration.fit.rmsError, 0.1);
 });

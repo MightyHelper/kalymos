@@ -194,4 +194,17 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   assert.equal(pins.length, 3);
   assert.ok(Math.abs(pins[2].x + 0.2) < 1e-12);
   assert.match(stats(), /^0 hits · 0 misses/);
+
+  sceneAction('align');
+  sceneAction('calibrate');
+  for (const midi of [36, 48, 60, 72, 84]) {
+    fingertip = { x: pianoKey(midi).x, y: midi === 84 ? 1 : 0.75, z: -1 };
+    playMidi(midi);
+  }
+  assert.equal(pins.length, 3);
+  assert.equal(sceneState().aligning, true);
+  assert.equal(sceneState().calibrationPrompt, 'FIT ±100 mm · RETRY');
+  assert.equal(sceneState().calibrationButton, 'Retry calibration');
+  sceneAction('calibrate');
+  assert.equal(sceneState().calibrationPrompt, 'PLAY C2 (1/5)');
 });

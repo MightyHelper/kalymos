@@ -40,7 +40,7 @@ function controlPanel() {
   let boxes = [];
   let last;
   function draw({
-    playLabel, bpm, notation, mode, title, aligning, immersive, placementStatus, calibrationPrompt, stepLabel,
+    playLabel, bpm, notation, mode, title, aligning, immersive, placementStatus, calibrationPrompt, stepLabel, calibrationButton,
   }, hover) {
     const header = aligning && immersive ? calibrationPrompt || 'CALIBRATE OR AIM + PINCH' :
       (placementStatus || (immersive ? 'XR CONTROLS' : 'PRACTICE')) + '  ·  ' + bpm + ' BPM';
@@ -49,7 +49,7 @@ function controlPanel() {
       notation: immersive ? notation : 'Notation: ' + notation,
       mode: mode === 'wait' ? 'Wait mode' : 'Rhythm flow', piece: 'Piece: ' + title,
       align: immersive ? 'Align / Pin' : 'Align in AR', lock: 'Lock & pin', restart: 'Restart', exit: 'Exit AR',
-      calibrate: calibrationPrompt ? 'Stop calibration' : 'Calibrate (Play)', step: stepLabel,
+      calibrate: calibrationButton, step: stepLabel,
       left: '← Left', right: 'Right →', up: '↑ Up', down: 'Down ↓', away: 'Away', closer: 'Closer',
       'turn-left': '↶ Turn', 'turn-right': 'Turn ↷',
     };

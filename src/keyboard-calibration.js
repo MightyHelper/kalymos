@@ -1,6 +1,7 @@
 import { pianoKey } from './piano-layout.js';
 
 export const CALIBRATION_NOTES = Object.freeze([36, 48, 60, 72, 84]);
+const MAX_AUTO_LOCK_ERROR_METERS = 0.08;
 
 const validPosition = (point) => point &&
   Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z);
@@ -66,6 +67,7 @@ export class KeyboardCalibration {
   get index() { return this.#samples.length; }
   get note() { return CALIBRATION_NOTES[this.index]; }
   get complete() { return this.index === CALIBRATION_NOTES.length; }
+  get shouldAutoLock() { return this.complete && this.fit.rmsError <= MAX_AUTO_LOCK_ERROR_METERS; }
 
   capture(midi, position) {
     if (this.complete || midi !== this.note) return 'wrong-note';
