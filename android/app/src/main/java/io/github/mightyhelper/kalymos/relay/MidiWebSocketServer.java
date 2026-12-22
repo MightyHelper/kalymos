@@ -13,9 +13,9 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.function.Supplier;
 
 /**
@@ -30,12 +30,13 @@ public final class MidiWebSocketServer {
     }
 
     private static final int HANDSHAKE_TIMEOUT_MS = 5000;
+    /** Frames a client may fall behind by before it is dropped, so a stalled tab cannot grow memory. */
+    static final int MAX_PENDING_FRAMES = 512;
 
     private final int port;
     private final Supplier<String> greeting;
     private final Listener listener;
     private final List<Client> clients = new CopyOnWriteArrayList<>();
-    private final ExecutorService sender = Executors.newSingleThreadExecutor();
     private final List<ServerSocket> servers = new CopyOnWriteArrayList<>();
     private volatile boolean running;
 
@@ -87,20 +88,16 @@ public final class MidiWebSocketServer {
             }
         }
         servers.clear();
-        sender.shutdownNow();
         for (Client c : clients) c.close();
         clients.clear();
     }
 
-    /** Queues a text frame for every client; safe to call from any thread, including Android's main thread. */
+    /** Queues a text frame for every client without blocking; safe to call from any thread, including Android's main thread. */
     public void broadcast(String text) {
         byte[] frame = encodeTextFrame(text);
-        if (sender.isShutdown()) return;
-        sender.execute(() -> {
-            for (Client c : clients) {
-                if (!c.send(frame)) remove(c);
-            }
-        });
+        for (Client c : clients) {
+            if (!c.pending.offer(frame)) remove(c);
+        }
     }
 
     private void acceptLoop(ServerSocket server) {
@@ -147,7 +144,12 @@ public final class MidiWebSocketServer {
             out.flush();
             socket.setSoTimeout(0);
             Client client = new Client(socket, out);
-            client.send(encodeTextFrame(greeting.get()));
+            client.pending.offer(encodeTextFrame(greeting.get()));
+            Thread writer = new Thread(() -> {
+                if (!client.drain()) remove(client);
+            }, "ws-writer");
+            writer.setDaemon(true);
+            writer.start();
             clients.add(client);
             listener.onClientsChanged(clients.size());
             readFrames(in, client);
@@ -293,6 +295,22 @@ public final class MidiWebSocketServer {
             this.out = out;
         }
 
+        final BlockingQueue<byte[]> pending = new ArrayBlockingQueue<>(MAX_PENDING_FRAMES);
+        private volatile boolean closed;
+
+        /** Writes queued frames until the socket fails or the client is closed. */
+        boolean drain() {
+            try {
+                while (true) {
+                    byte[] frame = pending.take();
+                    if (closed) return true;
+                    if (!send(frame)) return false;
+                }
+            } catch (InterruptedException ignored) {
+            }
+            return true;
+        }
+
         synchronized boolean send(byte[] frame) {
             try {
                 out.write(frame);
@@ -304,6 +322,9 @@ public final class MidiWebSocketServer {
         }
 
         void close() {
+            closed = true;
+            pending.clear();
+            pending.offer(new byte[0]);
             try {
                 socket.close();
             } catch (IOException ignored) {
