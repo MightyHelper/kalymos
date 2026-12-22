@@ -40,7 +40,17 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   const globals = {
     document: { getElementById: get },
     window: keyboard,
-    WebSocket: class {},
+    WebSocket: class {
+      static CONNECTING = 0;
+      readyState = 0;
+
+      constructor() {
+        queueMicrotask(() => {
+          this.readyState = 1;
+          this.onopen?.();
+        });
+      }
+    },
     Option: class { constructor(label, value) { Object.assign(this, { label, value }); } },
     testCreateScene: (_container, _hud, _anchor, callbacks) => { sceneState = callbacks.state; },
   };

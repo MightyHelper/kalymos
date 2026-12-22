@@ -22,6 +22,9 @@ try { storage = window.localStorage; } catch { /* Optional on this origin. */ }
 const anchor = new AnchorController(storage);
 const practice = new PracticeSession(storage);
 const { engine } = practice;
+const sustainedKeys = new Set();
+let pedalDown = false;
+let midiStatus = '';
 let scene;
 let immersive = false;
 let alignOnEntry = false;
@@ -36,6 +39,10 @@ function setText(node, value) {
 
 function playing() {
   return engine.started !== null && engine.paused === null && !engine.done;
+}
+
+function renderMidiStatus() {
+  setText($('midi-status'), midiStatus + (pedalDown ? ' · Sustain' : ''));
 }
 
 function playLabel() {
@@ -93,8 +100,20 @@ function syncPractice() {
   renderControls();
 }
 
+function changeAttempt(change) {
+  const events = engine.events;
+  change();
+  if (events !== engine.events) sustainedKeys.clear();
+}
+
+function restartPractice() {
+  changeAttempt(() => practice.restart());
+}
+
 function choosePiece() {
-  practice.select({ piece: pieceSelect.value, difficulty: difficulty.value, mode: mode.value }, performance.now());
+  changeAttempt(() => practice.select({
+    piece: pieceSelect.value, difficulty: difficulty.value, mode: mode.value,
+  }, performance.now()));
   syncPractice();
 }
 
@@ -106,12 +125,12 @@ function syncAlign() {
 function action(name) {
   if (name === 'play') {
     const now = performance.now();
-    if (engine.done) practice.restart();
+    if (engine.done) restartPractice();
     if (playing()) engine.pause(now);
     else engine.start(now);
     practice.save();
   } else if (name === 'restart') {
-    practice.restart();
+    restartPractice();
   } else if (name === 'piece') {
     pieceSelect.selectedIndex = (pieceSelect.selectedIndex + 1) % pieceSelect.options.length;
     choosePiece();
@@ -147,7 +166,7 @@ mode.value = practice.settings.mode;
 difficulty.value = practice.settings.difficulty;
 pieceSelect.addEventListener('change', choosePiece);
 difficulty.addEventListener('change', choosePiece);
-$('generate').addEventListener('click', () => { practice.newExercise(); syncPractice(); });
+$('generate').addEventListener('click', () => { changeAttempt(() => practice.newExercise()); syncPractice(); });
 mode.addEventListener('change', choosePiece);
 notation.addEventListener('change', () => practice.setNotation(notation.value));
 bpm.addEventListener('input', () => changeTempo(Number(bpm.value)));
@@ -165,13 +184,32 @@ for (const button of hud.querySelectorAll('[data-axis]')) {
 }
 
 const enableWebMidi = connectMidi({
-  noteOn: (...args) => {
-    engine.noteOn(...args);
+  noteOn: (note, velocity, now) => {
+    sustainedKeys.delete(note);
+    engine.noteOn(note, velocity, now);
     if (engine.started !== null) practice.save();
     renderControls();
   },
-  noteOff: (...args) => engine.noteOff(...args),
-  status: (text) => setText($('midi-status'), text),
+  noteOff: (note, { forced = false } = {}) => {
+    if (!forced && pedalDown && engine.pressed.has(note)) sustainedKeys.add(note);
+    engine.noteOff(note);
+  },
+  status: (text) => {
+    midiStatus = text;
+    renderMidiStatus();
+  },
+  pedal: (down) => {
+    pedalDown = down;
+    if (!down) sustainedKeys.clear();
+    renderMidiStatus();
+  },
+  relayChange: (state, previous) => {
+    if (previous === 'streaming' && state !== 'streaming' && engine.mode === 'flow' && playing()) {
+      engine.pause(performance.now());
+      practice.save();
+      renderControls();
+    }
+  },
 });
 const webMidi = $('web-midi');
 webMidi.hidden = !navigator.requestMIDIAccess;
@@ -201,7 +239,7 @@ async function initialize() {
       state: () => ({
         playLabel: playLabel(), bpm: engine.bpm, notation: notation.value,
         mode: engine.mode, title: engine.piece.title,
-        aligning: anchor.aligning, immersive,
+        aligning: anchor.aligning, immersive, sustainedKeys,
         placementStatus: anchor.pending ? 'PINNING…' : anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : '',
       }),
       onEnd: () => {

@@ -396,8 +396,10 @@ export function createScene(container, hud, anchor, callbacks) {
     const cues = showFalling ? fallingCueNotes(engine) : null;
     for (const { key, mesh } of keys) {
       const pressed = engine.pressed.has(key.midi);
+      const sustained = controls.sustainedKeys.has(key.midi);
       const target = cues?.get(key.midi);
-      mesh.material.color.set(pressed ? '#71ffb1' : target ? (target.hand === 'left' ? TEAL : GOLD) : key.black ? '#22252d' : '#eeebe3');
+      mesh.material.color.set(pressed ? '#71ffb1' : sustained ? '#ac99c5' :
+        target ? (target.hand === 'left' ? TEAL : GOLD) : key.black ? '#22252d' : '#eeebe3');
     }
     panel.mesh.visible = !desktopScore;
     if (panel.mesh.visible) panel.draw({ ...controls, notation }, hover);
