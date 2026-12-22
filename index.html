@@ -86,7 +86,7 @@
 
   <section id="relay">
     <h2>Quest relay app (Bluetooth to WebSocket)</h2>
-    <p class="intro">Quest Browser has no Web Bluetooth and Horizon OS will not register the WU-BT10 as a MIDI device, so the "Kalymos MIDI relay" app connects to the adapter itself and streams MIDI to this page over <code>ws://127.0.0.1:8765</code>. Install the APK, open it (it starts relaying on launch), then come back here.</p>
+    <p class="intro">Quest Browser has no Web Bluetooth and Horizon OS will not register the WU-BT10 as a MIDI device, so the "Kalymos MIDI relay" app connects to the adapter itself and streams MIDI to this page over <code>ws://localhost:8765</code>. Install the APK, open it (it starts relaying on launch), then come back here.</p>
     <div id="relay-verdict-box" class="waiting">
       <div class="verdict"><span class="badge" id="relay-badge">WAITING</span><span id="relay-verdict-text"></span></div>
       <p class="next" id="relay-next"></p>

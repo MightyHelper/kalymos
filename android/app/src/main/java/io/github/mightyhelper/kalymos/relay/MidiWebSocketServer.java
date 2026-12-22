@@ -34,7 +34,8 @@ public final class MidiWebSocketServer {
     private final Listener listener;
     private final List<Client> clients = new CopyOnWriteArrayList<>();
     private final ExecutorService sender = Executors.newSingleThreadExecutor();
-    private volatile ServerSocket server;
+    private final List<ServerSocket> servers = new CopyOnWriteArrayList<>();
+    private volatile boolean running;
 
     public MidiWebSocketServer(int port, Supplier<String> greeting, Listener listener) {
         this.port = port;
@@ -42,16 +43,33 @@ public final class MidiWebSocketServer {
         this.listener = listener;
     }
 
+    /** Listens on both 127.0.0.1 and ::1: Android may resolve the default loopback to ::1 only. */
     public void start() throws IOException {
-        server = new ServerSocket(port, 16, InetAddress.getLoopbackAddress());
-        server.setReuseAddress(true);
-        Thread t = new Thread(this::acceptLoop, "ws-accept");
+        running = true;
+        ServerSocket v4 = new ServerSocket(port, 16, InetAddress.getByAddress("localhost", new byte[] {127, 0, 0, 1}));
+        listen(v4);
+        try {
+            byte[] v6 = new byte[16];
+            v6[15] = 1;
+            listen(new ServerSocket(v4.getLocalPort(), 16, InetAddress.getByAddress("localhost", v6)));
+        } catch (IOException noIpv6) {
+            // IPv4 loopback alone is enough; localhost falls back to it.
+        }
+    }
+
+    private void listen(ServerSocket server) {
+        servers.add(server);
+        Thread t = new Thread(() -> acceptLoop(server), "ws-accept");
         t.setDaemon(true);
         t.start();
     }
 
     public int getPort() {
-        return server != null ? server.getLocalPort() : port;
+        return servers.isEmpty() ? port : servers.get(0).getLocalPort();
+    }
+
+    int listenerCount() {
+        return servers.size();
     }
 
     public int clientCount() {
@@ -59,10 +77,14 @@ public final class MidiWebSocketServer {
     }
 
     public void stop() {
-        try {
-            if (server != null) server.close();
-        } catch (IOException ignored) {
+        running = false;
+        for (ServerSocket server : servers) {
+            try {
+                server.close();
+            } catch (IOException ignored) {
+            }
         }
+        servers.clear();
         sender.shutdownNow();
         for (Client c : clients) c.close();
         clients.clear();
@@ -79,8 +101,8 @@ public final class MidiWebSocketServer {
         });
     }
 
-    private void acceptLoop() {
-        while (server != null && !server.isClosed()) {
+    private void acceptLoop(ServerSocket server) {
+        while (running && !server.isClosed()) {
             try {
                 Socket s = server.accept();
                 Thread t = new Thread(() -> handle(s), "ws-client");

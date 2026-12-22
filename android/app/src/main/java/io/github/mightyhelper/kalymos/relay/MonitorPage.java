@@ -1,6 +1,6 @@
 package io.github.mightyhelper.kalymos.relay;
 
-/** Page served at http://127.0.0.1:8765/ to check the relay from Quest Browser without any other site. */
+/** Page served at http://localhost:8765/ to check the relay from Quest Browser without any other site. */
 final class MonitorPage {
     private MonitorPage() {}
 

@@ -1,4 +1,4 @@
-export const RELAY_URL = 'ws://127.0.0.1:8765/';
+export const RELAY_URL = 'ws://localhost:8765/';
 
 // Parses one JSON line from the Quest relay app; anything unexpected becomes { type: 'invalid' }.
 export function parseRelayMessage(text) {
@@ -33,7 +33,7 @@ function relayFix(state) {
 export function evaluateRelay(state) {
   const checks = [
     {
-      label: 'Browser reaches the relay app (ws://127.0.0.1:8765)',
+      label: 'Browser reaches the relay app (ws://localhost:8765)',
       ok: state.socket === 'open',
       pending: state.socket !== 'closed',
       fix: 'Install and open "Kalymos MIDI relay" on the Quest (it starts relaying on launch), then tap "Connect relay" here. If the app is running and this still fails, open its "Open monitor" page to check the relay outside this site.',

@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
         TextView title = text("Kalymos MIDI relay", 24, GOLD);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         root.addView(title);
-        root.addView(text("Connects to the WU-BT10 over Bluetooth LE and streams MIDI to ws://127.0.0.1:" + RelayService.PORT
+        root.addView(text("Connects to the WU-BT10 over Bluetooth LE and streams MIDI to ws://localhost:" + RelayService.PORT
                 + ". Keep this running, then open the Kalymos tester in Quest Browser.", 15, 0xff8b8f98));
 
         status = text("", 18, Color.WHITE);
@@ -56,7 +56,7 @@ public final class MainActivity extends Activity {
         root.addView(buttons);
         LinearLayout links = new LinearLayout(this);
         links.setOrientation(LinearLayout.HORIZONTAL);
-        links.addView(button("Open monitor", v -> open("http://127.0.0.1:" + RelayService.PORT + "/")));
+        links.addView(button("Open monitor", v -> open("http://localhost:" + RelayService.PORT + "/")));
         links.addView(button("Open tester", v -> open("https://mightyhelper.github.io/kalymos/")));
         root.addView(links);
 

@@ -41,7 +41,7 @@ import java.util.regex.Pattern;
 
 /**
  * Foreground service: scans for the WU-BT10 (or any device advertising the BLE MIDI service), subscribes to its
- * MIDI characteristic through BluetoothGatt, and relays every MIDI message as JSON over ws://127.0.0.1:8765.
+ * MIDI characteristic through BluetoothGatt, and relays every MIDI message as JSON over ws://localhost:8765.
  */
 @SuppressLint("MissingPermission")
 public final class RelayService extends Service {
@@ -111,7 +111,7 @@ public final class RelayService extends Service {
         });
         try {
             server.start();
-            log("WebSocket listening on ws://127.0.0.1:" + PORT);
+            log("WebSocket listening on ws://localhost:" + PORT);
         } catch (IOException e) {
             setState("error", "", "Port " + PORT + " unavailable: " + e.getMessage());
         }
@@ -157,7 +157,7 @@ public final class RelayService extends Service {
         Notification n = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_relay)
                 .setContentTitle("Kalymos MIDI relay")
-                .setContentText("Relaying WU-BT10 MIDI to ws://127.0.0.1:" + PORT)
+                .setContentText("Relaying WU-BT10 MIDI to ws://localhost:" + PORT)
                 .setContentIntent(open)
                 .setOngoing(true)
                 .build();

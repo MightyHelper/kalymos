@@ -75,6 +75,25 @@ public class MidiWebSocketServerTest {
         }
     }
 
+    @Test
+    public void listensOnIpv4AndIpv6Loopback() throws Exception {
+        MidiWebSocketServer server = new MidiWebSocketServer(0, () -> "", n -> {});
+        server.start();
+        try {
+            for (String host : new String[] {"127.0.0.1", "::1"}) {
+                if (host.equals("::1") && server.listenerCount() < 2) continue;
+                try (Socket s = new Socket(InetAddress.getByName(host), server.getPort())) {
+                    s.setSoTimeout(5000);
+                    s.getOutputStream().write("GET / HTTP/1.1\r\nHost: localhost\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                    String response = new String(s.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+                    assertTrue(host, response.startsWith("HTTP/1.1 200 OK"));
+                }
+            }
+        } finally {
+            server.stop();
+        }
+    }
+
     private static String readHead(InputStream in) throws Exception {
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
         while (!buf.toString("ISO-8859-1").endsWith("\r\n\r\n")) buf.write(in.read());
