@@ -1,7 +1,7 @@
 import { AnchorController } from './anchor-controller.js';
 import { connectMidi } from './midi-input.js';
-import { generateExercise, PIECES } from './music.js';
-import { PracticeEngine } from './practice-engine.js';
+import { PIECES } from './music.js';
+import { PracticeSession } from './practice-session.js';
 
 const $ = (id) => document.getElementById(id);
 const hud = $('hud');
@@ -20,13 +20,15 @@ const placementActions = {
 let storage;
 try { storage = window.localStorage; } catch { /* Optional on this origin. */ }
 const anchor = new AnchorController(storage);
-const engine = new PracticeEngine({ piece: PIECES.scale });
+const practice = new PracticeSession(storage);
+const { engine } = practice;
 let scene;
 let immersive = false;
 let alignOnEntry = false;
 let supported = false;
 let failure = '';
-let seed = Date.now() >>> 0;
+let lastCheckpoint = 0;
+let wasPlaying = false;
 
 function setText(node, value) {
   if (node.textContent !== value) node.textContent = value;
@@ -34,6 +36,12 @@ function setText(node, value) {
 
 function playing() {
   return engine.started !== null && engine.paused === null && !engine.done;
+}
+
+function playLabel() {
+  if (engine.done) return 'Play again';
+  if (engine.paused !== null) return 'Resume';
+  return playing() ? 'Pause' : 'Start practice';
 }
 
 function syncOffset() {
@@ -48,7 +56,19 @@ function renderControls() {
   setText($('stats'), hits + ' hits · ' + misses + ' misses · ' + streak + ' streak · ' +
     (accuracy === null ? '–' : accuracy + '%') + ' accuracy · ' + notesPerMinute +
     ' notes/min' + (engine.done ? ' · Complete' : ''));
-  setText($('play'), engine.done ? 'Play again' : playing() ? 'Pause' : 'Play');
+  const waiting = engine.mode === 'wait';
+  let practiceStatus = waiting ? 'Ready · Play the first note to start.' :
+    'Ready · Select Start practice for a two-beat count-in.';
+  if (engine.done) {
+    practiceStatus = 'Complete · Select Play again for another try.';
+  } else if (engine.paused !== null) {
+    practiceStatus = 'Paused · Select Resume to continue.';
+  } else if (playing()) {
+    practiceStatus = waiting ? 'Practicing · Play the highlighted notes at your own pace.' :
+      engine.beat < 0 ? 'Count-in · Get ready for the first note.' : 'Practicing · Follow the beat.';
+  }
+  setText($('play'), playLabel());
+  setText($('practice-status'), practiceStatus);
   if (immersive) {
     pin.disabled = !anchor.aligning || !anchor.base;
     setText($('xr-status'), anchor.pending ? 'Pinning…' : anchor.aligning ?
@@ -58,23 +78,24 @@ function renderControls() {
 }
 
 function changeTempo(value) {
-  bpm.value = Math.min(Number(bpm.max), Math.max(Number(bpm.min), value));
-  engine.setTempo(Number(bpm.value), performance.now());
+  practice.setTempo(Math.min(Number(bpm.max), Math.max(Number(bpm.min), value)), performance.now());
+  syncTempo();
+}
+
+function syncTempo() {
+  bpm.value = engine.bpm;
   setText($('tempo'), bpm.value + ' BPM');
 }
 
-function choosePiece() {
-  const generated = pieceSelect.value === 'generated';
-  $('generator').hidden = !generated;
-  const piece = generated ? generateExercise(difficulty.value, seed) : PIECES[pieceSelect.value];
-  engine.reset({ piece, mode: mode.value, bpm: piece.bpm });
-  changeTempo(piece.bpm);
+function syncPractice() {
+  $('generator').hidden = practice.settings.piece !== 'generated';
+  syncTempo();
   renderControls();
 }
 
-function changeMode() {
-  engine.reset({ mode: mode.value });
-  renderControls();
+function choosePiece() {
+  practice.select({ piece: pieceSelect.value, difficulty: difficulty.value, mode: mode.value }, performance.now());
+  syncPractice();
 }
 
 function syncAlign() {
@@ -85,23 +106,25 @@ function syncAlign() {
 function action(name) {
   if (name === 'play') {
     const now = performance.now();
-    if (engine.done) engine.reset();
+    if (engine.done) practice.restart();
     if (playing()) engine.pause(now);
     else engine.start(now);
+    practice.save();
   } else if (name === 'restart') {
-    engine.reset();
+    practice.restart();
   } else if (name === 'piece') {
     pieceSelect.selectedIndex = (pieceSelect.selectedIndex + 1) % pieceSelect.options.length;
     choosePiece();
   } else if (name === 'mode') {
     mode.value = mode.value === 'wait' ? 'flow' : 'wait';
-    changeMode();
+    choosePiece();
   } else if (name === 'exit') {
     scene.exit();
   } else if (name === 'slower' || name === 'faster') {
     changeTempo(engine.bpm + (name === 'slower' ? -5 : 5));
   } else if (name === 'notation') {
     notation.selectedIndex = (notation.selectedIndex + 1) % notation.options.length;
+    practice.setNotation(notation.value);
   } else if (name === 'align') {
     if (immersive && anchor.aligning) scene.pin();
     else if (immersive) anchor.setAligning(true);
@@ -118,13 +141,19 @@ function action(name) {
 
 for (const [id, piece] of Object.entries(PIECES)) pieceSelect.add(new Option(piece.title, id));
 pieceSelect.add(new Option('Generate a new exercise', 'generated'));
+pieceSelect.value = practice.settings.piece;
+notation.value = practice.settings.notation;
+mode.value = practice.settings.mode;
+difficulty.value = practice.settings.difficulty;
 pieceSelect.addEventListener('change', choosePiece);
 difficulty.addEventListener('change', choosePiece);
-$('generate').addEventListener('click', () => { seed = (seed + 1) >>> 0; choosePiece(); });
-mode.addEventListener('change', changeMode);
+$('generate').addEventListener('click', () => { practice.newExercise(); syncPractice(); });
+mode.addEventListener('change', choosePiece);
+notation.addEventListener('change', () => practice.setNotation(notation.value));
 bpm.addEventListener('input', () => changeTempo(Number(bpm.value)));
 $('play').addEventListener('click', () => action('play'));
 $('restart').addEventListener('click', () => action('restart'));
+window.addEventListener('pagehide', () => practice.save());
 align.addEventListener('click', () => action('align'));
 pin.addEventListener('click', () => action('lock'));
 for (const button of hud.querySelectorAll('[data-axis]')) {
@@ -136,7 +165,11 @@ for (const button of hud.querySelectorAll('[data-axis]')) {
 }
 
 const enableWebMidi = connectMidi({
-  noteOn: (...args) => { engine.noteOn(...args); renderControls(); },
+  noteOn: (...args) => {
+    engine.noteOn(...args);
+    if (engine.started !== null) practice.save();
+    renderControls();
+  },
   noteOff: (...args) => engine.noteOff(...args),
   status: (text) => setText($('midi-status'), text),
 });
@@ -155,11 +188,18 @@ async function initialize() {
       engine: () => engine,
       action: (name) => { if (name !== 'align' || immersive) action(name); },
       tick: () => {
+        const now = performance.now();
+        const active = playing();
+        if ((active && now - lastCheckpoint >= 1000) || (!active && wasPlaying)) {
+          practice.save();
+          lastCheckpoint = now;
+        }
+        wasPlaying = active;
         if (immersive) syncAlign();
         renderControls();
       },
       state: () => ({
-        playing: playing(), done: engine.done, bpm: engine.bpm, notation: notation.value,
+        playLabel: playLabel(), bpm: engine.bpm, notation: notation.value,
         mode: engine.mode, title: engine.piece.title,
         aligning: anchor.aligning, immersive,
         placementStatus: anchor.pending ? 'PINNING…' : anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : '',
@@ -167,6 +207,7 @@ async function initialize() {
       onEnd: () => {
         immersive = false;
         engine.pause(performance.now());
+        practice.save();
         syncXR();
       },
     });
@@ -198,6 +239,7 @@ enter.addEventListener('click', async () => {
   }
   try {
     engine.pause(performance.now());
+    practice.save();
     await scene.enter(alignOnEntry);
     immersive = true;
     alignOnEntry = false;
@@ -208,6 +250,6 @@ enter.addEventListener('click', async () => {
   syncXR();
 });
 
-choosePiece();
+syncPractice();
 syncOffset();
 initialize();

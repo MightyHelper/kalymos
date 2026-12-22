@@ -4,9 +4,10 @@ import test from 'node:test';
 import { PIECES } from '../src/music.js';
 import { PracticeEngine } from '../src/practice-engine.js';
 import {
-  alignmentTarget, isHandInPlayZone, PANEL_POSITION, panelRows, pauseObscuredFlow,
+  alignmentTarget, isHandInPlayZone, PANEL_POSITION, panelRows,
   selectIntent, xrSessionOptions,
 } from '../src/xr-interaction.js';
+import { observeXRSession } from '../src/xr-session.js';
 
 const points = [
   { x: 0.201, y: -0.022, z: 0.359 },
@@ -66,16 +67,26 @@ test('obscured XR freezes Flow without scoring an elapsed-time miss or auto-resu
   engine.start(0);
   engine.update(1950);
   const beat = engine.beat;
-  pauseObscuredFlow('visible', engine, 1950);
+  const session = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+  let now = 1950;
+  observeXRSession(new EventTarget(), {
+    restorePreview() {}, onEnd() {},
+    onVisibility: (interrupted) => engine.setXRState(true, interrupted, now),
+  })(session);
+  const visibility = (value, time) => {
+    now = time;
+    session.visibilityState = value;
+    session.dispatchEvent(new Event('visibilitychange'));
+  };
   assert.equal(engine.paused, null);
-  pauseObscuredFlow('visible-blurred', engine, 2500);
+  visibility('visible-blurred', 2500);
   engine.update(5000);
-  pauseObscuredFlow('visible', engine, 5000);
+  visibility('visible', 5000);
   assert.equal(engine.beat, beat);
   assert.equal(engine.misses, 0);
   assert.equal(engine.paused, 2500);
   engine.start(5000);
-  pauseObscuredFlow('hidden', engine, 7000);
+  visibility('hidden', 7000);
   assert.equal(engine.misses, 0);
   assert.equal(engine.paused, 7000);
 });

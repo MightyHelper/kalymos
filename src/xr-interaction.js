@@ -32,10 +32,6 @@ export function alignmentTarget(origin, direction, height, viewer) {
   return { x, y: height, z, yaw: Math.atan2(viewer.x - x, viewer.z - z) };
 }
 
-export function pauseObscuredFlow(visibility, engine, now) {
-  if (visibility !== 'visible' && engine.mode === 'flow') engine.pause(now, { advance: false });
-}
-
 export function xrSessionOptions(hud) {
   return {
     optionalFeatures: ['anchors', 'local-floor', 'hand-tracking', 'dom-overlay', 'depth-sensing'],

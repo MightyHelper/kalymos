@@ -36,36 +36,42 @@
         <button type="button" id="generate">New exercise</button>
       </div>
       <div class="actions">
-        <button type="button" id="play">Play</button>
-        <button type="button" id="restart">Restart</button>
+        <button type="button" id="play">Start practice</button>
+        <button type="button" id="restart">Reset practice</button>
         <button type="button" id="enter" class="primary" disabled>Enter AR</button>
         <button type="button" id="web-midi" hidden>Enable Web MIDI</button>
         <span id="midi-status" class="badge" role="status">Connecting to piano…</span>
       </div>
-      <details>
-        <summary>Keyboard alignment</summary>
-        <p>In AR, select <strong>Align / Pin</strong> on the panel above the keys. Lift your hand clear of the keys, aim at their center and pinch to preview placement. Adjust it as needed, then select <strong>Lock &amp; pin</strong>.</p>
-        <div class="actions">
-          <button type="button" id="align" aria-pressed="false">Align on entry</button>
-          <button type="button" id="pin" hidden disabled>Pin to keyboard</button>
-          <button type="button" data-axis="x" data-delta="-0.02">Left</button>
-          <button type="button" data-axis="x" data-delta="0.02">Right</button>
-          <button type="button" data-axis="y" data-delta="0.02">Up</button>
-          <button type="button" data-axis="y" data-delta="-0.02">Down</button>
-          <button type="button" data-axis="z" data-delta="-0.02">Away</button>
-          <button type="button" data-axis="z" data-delta="0.02">Closer</button>
-          <button type="button" data-axis="yaw" data-delta="0.035">Turn left</button>
-          <button type="button" data-axis="yaw" data-delta="-0.035">Turn right</button>
-        </div>
-        <p id="offset"></p>
-      </details>
-      <p id="xr-status" role="status">Checking AR support…</p>
+      <div class="xr-setup">
+        <details>
+          <summary>Keyboard alignment</summary>
+          <p>In AR, select <strong>Align / Pin</strong> on the panel above the keys. Lift your hand clear of the keys, aim at their center and pinch to preview placement. Adjust it as needed, then select <strong>Lock &amp; pin</strong>.</p>
+          <div class="actions">
+            <button type="button" id="align" aria-pressed="false">Align on entry</button>
+            <button type="button" id="pin" hidden disabled>Pin to keyboard</button>
+            <button type="button" data-axis="x" data-delta="-0.02">Left</button>
+            <button type="button" data-axis="x" data-delta="0.02">Right</button>
+            <button type="button" data-axis="y" data-delta="0.02">Up</button>
+            <button type="button" data-axis="y" data-delta="-0.02">Down</button>
+            <button type="button" data-axis="z" data-delta="-0.02">Away</button>
+            <button type="button" data-axis="z" data-delta="0.02">Closer</button>
+            <button type="button" data-axis="yaw" data-delta="0.035">Turn left</button>
+            <button type="button" data-axis="yaw" data-delta="-0.035">Turn right</button>
+          </div>
+          <p id="offset"></p>
+        </details>
+        <p id="xr-status" role="status">Checking AR support…</p>
+      </div>
     </section>
 
     <section class="preview" aria-label="3D practice preview">
       <div class="preview-label"><span>Practice studio</span><output id="stats">0 hits · 0 misses</output></div>
-      <div id="scene"></div>
-      <p class="hint">Typing keys: <kbd>A S D F G H J K L ;</kbd> (C4–E5) · <kbd>W E T Y U O P</kbd> (sharps) · <kbd>Z</kbd>/<kbd>X</kbd> octave down/up. In Wait, play the highlighted notes to advance. In Rhythm Flow, press Play for a two-beat lead-in.</p>
+      <div class="preview-help">
+        <p id="practice-status" role="status">Ready · Play the first note to start.</p>
+        <p id="typing-help" class="hint">No piano? Click or tab to the preview, then use your computer keyboard:
+          <kbd>A S D F G H J K L ;</kbd> (C4–E5) · <kbd>W E T Y U O P</kbd> (sharps) · <kbd>Z</kbd>/<kbd>X</kbd> (octave down/up).</p>
+      </div>
+      <div id="scene" tabindex="0" role="group" aria-label="Practice preview" aria-describedby="typing-help"></div>
     </section>
   </main>
   <script type="module" src="./src/main.js"></script>

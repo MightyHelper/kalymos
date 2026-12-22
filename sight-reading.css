@@ -14,7 +14,14 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; }
-main { max-width: 1240px; margin: auto; padding: 18px clamp(12px, 3vw, 36px) 30px; }
+main {
+  max-width: 1240px;
+  min-height: 100svh;
+  margin: auto;
+  padding: 18px clamp(12px, 3vw, 36px) 12px;
+  display: flex;
+  flex-direction: column;
+}
 header, .brand, .preview-label { display: flex; align-items: center; gap: 12px; }
 header { justify-content: space-between; flex-wrap: wrap; margin-bottom: 16px; }
 header a, .brand svg { color: var(--gold); }
@@ -41,19 +48,26 @@ button.primary, button[aria-pressed="true"] { background: var(--gold); color: #1
 button:disabled { opacity: 0.45; cursor: not-allowed; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; }
 .tempo { display: flex; gap: 8px; align-items: center; min-height: 48px; padding: 0 6px; }
-input { accent-color: var(--gold); min-width: 5ch; }
+.tempo input { accent-color: var(--gold); flex: 1; align-self: stretch; min-width: 5ch; margin: 0; cursor: pointer; }
 output { white-space: nowrap; }
 .badge { padding: 7px 10px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.85rem; }
-details { margin-top: 6px; }
+.xr-setup { display: flex; flex-wrap: wrap; align-items: center; column-gap: 18px; margin-top: 6px; }
+.xr-setup details[open] { flex-basis: 100%; }
 summary { padding-block: 11px; color: var(--gold); }
-.hud p, .hint { color: var(--dim); font-size: 0.85rem; margin: 8px 0 0; }
-.preview { overflow: hidden; margin-top: 14px; }
+.hud p, .hint { color: var(--dim); font-size: 0.85rem; }
+.hud p { margin: 8px 0 0; }
+.hud #xr-status { margin: 0; }
+.xr-setup details[open] + #xr-status { margin-top: 8px; }
+.preview { overflow: hidden; margin-top: 14px; flex: 1; display: flex; flex-direction: column; }
 .preview-label { padding: 10px 14px; justify-content: space-between; flex-wrap: wrap; }
 .preview-label span { color: var(--gold); }
 #stats { color: var(--dim); font: 0.83rem ui-monospace, monospace; white-space: normal; }
-#scene { height: clamp(310px, 54vh, 570px); background: var(--bg); }
+.preview-help { padding: 0 14px 10px; }
+.preview-help p { margin: 0; }
+#practice-status { font-size: 0.9rem; }
+#scene { flex: 1 0 0; min-height: 300px; background: var(--bg); }
+#scene:focus-visible { outline-offset: -3px; }
 #scene canvas { display: block; }
-.hint { padding: 0 14px 14px; }
 kbd { color: var(--text); }
 .hud:xr-overlay { background: transparent; border: 0; padding: 0; pointer-events: none; }
 .hud:xr-overlay > * { width: fit-content; background: var(--panel); pointer-events: auto; padding: 5px 9px; }
