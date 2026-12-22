@@ -238,7 +238,7 @@ const enableWebMidi = connectMidi({
     if (calibration) {
       if (!isMidi || calibration.complete) return;
       const result = calibration.capture(note, scene.calibrationFingertip(now));
-      calibrationHint = result === 'no-fingertip' ? 'SHOW FINGERTIPS' :
+      calibrationHint = result === 'no-fingertip' ? 'LIFT FINGER AND RETRY' :
         result === 'no-fit' ? 'MOVE TO THE PROMPTED KEY' : '';
       if (result === 'accepted') {
         if (calibration.fit) anchor.previewPlacement(calibration.fit);

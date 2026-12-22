@@ -62,6 +62,32 @@ test('uses the lowest valid tracked fingertip and returns null if none are track
   assert.equal(pickPressedFingertip([null, { y: 0 }]), null);
 });
 
+test('prefers the strongest strike to either a resting hand or a lower neighbor', () => {
+  const playing = { x: 0.2, y: 0.74, z: -0.8, dy: -0.03 };
+  const resting = { x: 0.3, y: 0.59, z: -0.9, dy: 0 };
+  const neighbor = { x: 0.22, y: 0.73, z: -0.8, dy: -0.005 };
+  const jitter = { ...playing, dy: -0.003 };
+  assert.equal(pickPressedFingertip([resting, neighbor, playing]), playing);
+  assert.equal(pickPressedFingertip([resting, jitter]), null);
+  assert.equal(pickPressedFingertip([resting, { ...playing, dy: undefined }]), null);
+  const lowerStrike = { ...neighbor, dy: playing.dy };
+  assert.equal(pickPressedFingertip([playing, lowerStrike]), lowerStrike);
+});
+
+test('a single corrupted sample is excluded when the remaining keys give a tighter fit', () => {
+  const pose = { x: 0.12, y: 0.74, z: -0.58, yaw: 18 * Math.PI / 180 };
+  const samples = CALIBRATION_NOTES.map((midi) => sample(midi, pose));
+  samples[2].position = { x: 0.17, y: 0.59, z: -0.41 };
+  const fit = fitKeyboardPose(samples);
+  assert.equal(fit.inliers, 4);
+  assert.equal(fit.rejectedCount, 1);
+  for (const axis of ['x', 'y', 'z', 'yaw']) near(fit[axis], pose[axis]);
+  near(fit.rmsError, 0);
+  for (const set of [samples.slice(0, 3), [samples[0], sample(40, pose), sample(42, pose), samples[2]]]) {
+    assert.equal(fitKeyboardPose(set).rejectedCount, 0);
+  }
+});
+
 test('collects prompted notes in order, previews after two, and completes after five', () => {
   const calibration = new KeyboardCalibration();
   const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0.2 };
@@ -85,15 +111,19 @@ test('collects prompted notes in order, previews after two, and completes after 
   assert.equal(calibration.capture(84, sample(84, pose).position), 'wrong-note');
 });
 
-test('a completed calibration with over 80 mm RMS error does not auto-lock', () => {
-  const calibration = new KeyboardCalibration();
+test('auto-lock requires five notes and at most 15 mm of RMS error', () => {
   const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0.2 };
-  CALIBRATION_NOTES.forEach((midi, index) => {
-    const { position } = sample(midi, pose);
-    if (index === 4) position.y += 0.25;
-    assert.equal(calibration.capture(midi, position), 'accepted');
-    assert.equal(calibration.shouldAutoLock, false);
-  });
-  assert.equal(calibration.complete, true);
-  near(calibration.fit.rmsError, 0.1);
+  for (const [rms, locks] of [[0.014, true], [0.02, false]]) {
+    const calibration = new KeyboardCalibration();
+    CALIBRATION_NOTES.forEach((midi, index) => {
+      const { position } = sample(midi, pose);
+      position.y += (index % 2 ? 1 : -1) * rms / Math.sqrt(0.96);
+      assert.equal(calibration.capture(midi, position), 'accepted');
+      if (index < 4) assert.equal(calibration.shouldAutoLock, false);
+    });
+    assert.equal(calibration.complete, true);
+    assert.equal(calibration.fit.rejectedCount, 0);
+    near(calibration.fit.rmsError, rms);
+    assert.equal(calibration.shouldAutoLock, locks);
+  }
 });

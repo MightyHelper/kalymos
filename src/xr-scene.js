@@ -16,6 +16,8 @@ const GOLD = '#e6be72';
 const TEAL = '#53d8c4';
 const BAR_DEPTH = 0.018;
 const MAX_FINGERTIP_AGE_MS = 100;
+const STRIKE_WINDOW_MS = 120;
+const MIN_STRIKE_SAMPLE_AGE_MS = 24;
 
 function controlPanel() {
   const canvas = document.createElement('canvas');
@@ -187,6 +189,7 @@ export function createScene(container, hud, anchor, callbacks) {
   let requestedPin = false;
   let hover;
   let fingertipSample;
+  const fingertipHistory = new Map();
 
   const observeSession = observeXRSession(renderer.xr, {
     restorePreview: () => {
@@ -200,7 +203,10 @@ export function createScene(container, hud, anchor, callbacks) {
       resize();
     },
     onVisibility: (interrupted) => {
-      if (interrupted) fingertipSample = undefined;
+      if (interrupted) {
+        fingertipSample = undefined;
+        fingertipHistory.clear();
+      }
       callbacks.engine().setXRState(true, interrupted, performance.now());
     },
     onEnd: () => {
@@ -209,6 +215,7 @@ export function createScene(container, hud, anchor, callbacks) {
       hover = undefined;
       requestedPin = false;
       fingertipSample = undefined;
+      fingertipHistory.clear();
       anchor.reset();
       callbacks.onEnd();
       callbacks.engine().setXRState(false);
@@ -270,12 +277,25 @@ export function createScene(container, hud, anchor, callbacks) {
   function drawHandDepth(frame, space) {
     let count = 0;
     const fingertips = callbacks.calibrating() && session.visibilityState === 'visible' ? [] : null;
+    const seen = fingertips ? new Set() : null;
+    const at = fingertips ? performance.now() : 0;
     if (space) {
       for (const source of frame.session.inputSources) {
         if (!source.hand) continue;
         for (const [name, joint] of source.hand) {
           const pose = frame.getJointPose?.(joint, space);
-          if (fingertips && pose && name.endsWith('-tip')) fingertips.push(pose.transform.position);
+          if (fingertips && pose && name.endsWith('-tip')) {
+            const id = source.handedness + ':' + name;
+            const { x, y, z } = pose.transform.position;
+            seen.add(id);
+            const history = fingertipHistory.get(id) ?? [];
+            while (history.length && at - history[0].at > STRIKE_WINDOW_MS) history.shift();
+            const earlier = history[0];
+            const dy = earlier && at - earlier.at >= MIN_STRIKE_SAMPLE_AGE_MS ? y - earlier.y : undefined;
+            fingertips.push({ x, y, z, dy });
+            history.push({ y, at });
+            fingertipHistory.set(id, history);
+          }
           if (!pose || !(pose.radius > 0)) continue;
           let mesh = handDepth[count++];
           if (!mesh) {
@@ -290,8 +310,11 @@ export function createScene(container, hud, anchor, callbacks) {
         }
       }
     }
+    for (const id of fingertipHistory.keys()) {
+      if (!seen?.has(id)) fingertipHistory.delete(id);
+    }
     const position = fingertips && pickPressedFingertip(fingertips);
-    fingertipSample = position ? { position, at: performance.now() } : undefined;
+    fingertipSample = position ? { position, at } : undefined;
     for (let i = count; i < handDepth.length; i++) handDepth[i].visible = false;
   }
 

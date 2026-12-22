@@ -154,7 +154,7 @@ test('the web panel guides choosing, practicing, changing settings and starting 
     }
   };
   playMidi(36);
-  assert.match(sceneState().calibrationPrompt, /^SHOW FINGERTIPS/);
+  assert.match(sceneState().calibrationPrompt, /^LIFT FINGER AND RETRY/);
   sceneAction('lock');
   assert.equal(pins.length, 0);
   key('KeyZ');
@@ -198,12 +198,12 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   sceneAction('align');
   sceneAction('calibrate');
   for (const midi of [36, 48, 60, 72, 84]) {
-    fingertip = { x: pianoKey(midi).x, y: midi === 84 ? 1 : 0.75, z: -1 };
+    fingertip = { x: pianoKey(midi).x, y: midi % 24 === 0 ? 0.77 : 0.73, z: -1 };
     playMidi(midi);
   }
   assert.equal(pins.length, 3);
   assert.equal(sceneState().aligning, true);
-  assert.equal(sceneState().calibrationPrompt, 'FIT ±100 mm · RETRY');
+  assert.equal(sceneState().calibrationPrompt, 'FIT ±20 mm · RETRY');
   assert.equal(sceneState().calibrationButton, 'Retry calibration');
   sceneAction('calibrate');
   assert.equal(sceneState().calibrationPrompt, 'PLAY C2 (1/5)');
