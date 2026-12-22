@@ -84,6 +84,22 @@
     <pre id="log" class="log"><span class="empty">Press a key on the piano.</span></pre>
   </section>
 
+  <section id="relay">
+    <h2>Quest relay app (Bluetooth to WebSocket)</h2>
+    <p class="intro">Quest Browser has no Web Bluetooth and Horizon OS will not register the WU-BT10 as a MIDI device, so the "Kalymos MIDI relay" app connects to the adapter itself and streams MIDI to this page over <code>ws://127.0.0.1:8765</code>. Install the APK, open it (it starts relaying on launch), then come back here.</p>
+    <div id="relay-verdict-box" class="waiting">
+      <div class="verdict"><span class="badge" id="relay-badge">WAITING</span><span id="relay-verdict-text"></span></div>
+      <p class="next" id="relay-next"></p>
+    </div>
+    <div class="buttons">
+      <button class="primary" id="relay-connect">Connect relay</button>
+      <button id="relay-disconnect" disabled>Disconnect</button>
+    </div>
+    <ol class="checks" id="relay-checks" style="margin-top:16px"></ol>
+    <div class="row"><span class="counts" id="relay-device">Relay: idle</span><span class="counts" id="relay-counts"></span></div>
+    <pre class="log" id="relay-log"><span class="empty">Relay events appear here.</span></pre>
+  </section>
+
   <section id="ble">
     <h2>Experimental: direct Bluetooth (Web Bluetooth)</h2>
     <p class="intro">Quest has no system pairing screen for BLE MIDI, so the Web MIDI path above may never see the WU-BT10. This bypass connects to the adapter straight from the page over Web Bluetooth and reads the standard BLE MIDI service. Close Casio Music Space and disconnect other devices first: the adapter takes one MIDI connection at a time.</p>

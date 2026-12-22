@@ -152,3 +152,4 @@ fetch('https://api.github.com/repos/MightyHelper/kalymos/commits/main')
 $('ua').textContent = navigator.userAgent;
 render();
 import(`./ble-app.js${new URL(import.meta.url).search}`);
+import(`./relay-app.js${new URL(import.meta.url).search}`);
