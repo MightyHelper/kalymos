@@ -48,7 +48,23 @@ function renderControls() {
   setText($('stats'), hits + ' hits · ' + misses + ' misses · ' + streak + ' streak · ' +
     (accuracy === null ? '–' : accuracy + '%') + ' accuracy · ' + notesPerMinute +
     ' notes/min' + (engine.done ? ' · Complete' : ''));
-  setText($('play'), engine.done ? 'Play again' : playing() ? 'Pause' : 'Play');
+  const waiting = engine.mode === 'wait';
+  let playLabel = 'Start practice';
+  let practiceStatus = waiting ? 'Ready · Play the first note to start.' :
+    'Ready · Select Start practice for a two-beat count-in.';
+  if (engine.done) {
+    playLabel = 'Play again';
+    practiceStatus = 'Complete · Select Play again for another try.';
+  } else if (engine.paused !== null) {
+    playLabel = 'Resume';
+    practiceStatus = 'Paused · Select Resume to continue.';
+  } else if (playing()) {
+    playLabel = 'Pause';
+    practiceStatus = waiting ? 'Practicing · Play the highlighted notes at your own pace.' :
+      engine.beat < 0 ? 'Count-in · Get ready for the first note.' : 'Practicing · Follow the beat.';
+  }
+  setText($('play'), playLabel);
+  setText($('practice-status'), practiceStatus);
   if (immersive) {
     pin.disabled = !anchor.aligning || !anchor.base;
     setText($('xr-status'), anchor.pending ? 'Pinning…' : anchor.aligning ?
