@@ -1,4 +1,5 @@
 import * as THREE from 'https://unpkg.com/three@0.179.1/build/three.module.js';
+import { fallingBars, fallingCueNotes, STRIKE_HEIGHT } from './falling-notes.js';
 import { PIANO_KEYS, PIANO_WIDTH, pianoKey } from './piano-layout.js';
 import {
   createStaffCanvas, positionStaffPlayhead, STAFF_BACKGROUND, STAFF_FEEDBACK_HEIGHT, STAFF_HEIGHT, STAFF_WIDTH,
@@ -12,8 +13,7 @@ import { observeXRSession } from './xr-session.js';
 const BG = '#0e0f12';
 const GOLD = '#e6be72';
 const TEAL = '#53d8c4';
-const LOOKAHEAD = 5;
-const METERS_PER_BEAT = 0.083;
+const BAR_DEPTH = 0.018;
 
 function controlPanel() {
   const canvas = document.createElement('canvas');
@@ -151,6 +151,11 @@ export function createScene(container, hud, anchor, callbacks) {
 
   const falling = new THREE.Group();
   root.add(falling);
+  const strikeThickness = 0.005;
+  const strike = new THREE.Mesh(new THREE.BoxGeometry(PIANO_WIDTH, strikeThickness, 0.005),
+    new THREE.MeshBasicMaterial({ color: '#a7b8d2' }));
+  strike.position.set(0, STRIKE_HEIGHT - strikeThickness / 2, 0.034);
+  falling.add(strike);
   const barGeometry = new THREE.BoxGeometry(1, 1, 1);
   const materials = [GOLD, TEAL].map((color) => new THREE.MeshBasicMaterial({ color }));
   const bars = [];
@@ -202,27 +207,22 @@ export function createScene(container, hud, anchor, callbacks) {
 
   function drawBars(engine) {
     let count = 0;
-    for (const event of engine.events) {
-      const distance = event.beat - engine.beat;
-      if (event.expired || distance > LOOKAHEAD || distance + event.duration <= 0) continue;
-      const bottom = Math.max(0, distance) * METERS_PER_BEAT + 0.024;
-      const top = Math.min(LOOKAHEAD, distance + event.duration) * METERS_PER_BEAT + 0.024;
-      if (top - bottom < 0.003) continue;
-      for (const note of event.notes) {
-        if (event.hit.has(note.midi)) continue;
-        const key = pianoKey(note.midi);
-        if (!key) continue;
-        let bar = bars[count++];
-        if (!bar) {
-          bar = new THREE.Mesh(barGeometry);
-          bars.push(bar);
-          falling.add(bar);
-        }
-        bar.material = materials[note.hand === 'left' ? 1 : 0];
-        bar.scale.set(key.width * 0.71, top - bottom, 0.018);
-        bar.position.set(key.x, (top + bottom) / 2, key.black ? -0.016 : 0.021);
-        bar.visible = true;
+    for (const { note, bottom, top } of fallingBars(engine)) {
+      const key = pianoKey(note.midi);
+      if (!key) continue;
+      let bar = bars[count++];
+      if (!bar) {
+        bar = new THREE.Mesh(barGeometry);
+        bars.push(bar);
+        falling.add(bar);
       }
+      const height = top - bottom;
+      const depth = engine.mode === 'flow' && bottom === STRIKE_HEIGHT ? Math.min(BAR_DEPTH, height) : BAR_DEPTH;
+      const z = (key.black ? -0.016 : 0.021) + (BAR_DEPTH - depth) / 2;
+      bar.material = materials[note.hand === 'left' ? 1 : 0];
+      bar.scale.set(key.width * 0.71, height, depth);
+      bar.position.set(key.x, (top + bottom) / 2, z);
+      bar.visible = true;
     }
     for (let i = count; i < bars.length; i++) bars[i].visible = false;
   }
@@ -393,9 +393,10 @@ export function createScene(container, hud, anchor, callbacks) {
     }
     falling.visible = showFalling;
     if (showFalling) drawBars(engine);
+    const cues = showFalling ? fallingCueNotes(engine) : null;
     for (const { key, mesh } of keys) {
       const pressed = engine.pressed.has(key.midi);
-      const target = showFalling && engine.target?.notes.find((note) => note.midi === key.midi);
+      const target = cues?.get(key.midi);
       mesh.material.color.set(pressed ? '#71ffb1' : target ? (target.hand === 'left' ? TEAL : GOLD) : key.black ? '#22252d' : '#eeebe3');
     }
     panel.mesh.visible = !desktopScore;
