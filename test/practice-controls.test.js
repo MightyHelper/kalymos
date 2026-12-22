@@ -26,8 +26,12 @@ test('the web panel guides choosing, practicing, changing settings and starting 
     return controls.get(id);
   };
   const keyboard = new Control();
+  let xrStatus;
   const ready = new Promise((resolve) => {
-    Object.defineProperty(get('xr-status'), 'textContent', { set: resolve });
+    Object.defineProperty(get('xr-status'), 'textContent', {
+      get: () => xrStatus,
+      set: (value) => { xrStatus = value; resolve(); },
+    });
   });
   let sceneState;
   let sceneAction;
@@ -71,7 +75,7 @@ test('the web panel guides choosing, practicing, changing settings and starting 
           anchor.setAligning(false);
           callbacks.tick();
         },
-        calibrationFingertip: () => fingertip,
+        calibrationFingertips: () => fingertip ? [{ ...fingertip, dy: -0.008 }] : [],
       };
     },
   };
@@ -147,30 +151,37 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   await click('enter');
   sceneAction('align');
   sceneAction('calibrate');
-  assert.equal(sceneState().calibrationPrompt, 'PLAY C2 (1/5)');
+  assert.equal(sceneState().calibrationPrompt, '0 NOTES · PLAY ANY KEYS');
+  assert.match(get('xr-status').textContent, /key centers with one index finger/i);
+  const sendMidi = (status, midi) => {
+    relay.onmessage({ data: JSON.stringify({ type: 'midi', data: [status, midi, 90] }) });
+  };
   const playMidi = (midi) => {
-    for (const status of [144, 128]) {
-      relay.onmessage({ data: JSON.stringify({ type: 'midi', data: [status, midi, 90] }) });
-    }
+    sendMidi(144, midi);
+    assert.ok(sceneState().calibrationKeys.has(midi));
+    sendMidi(128, midi);
+    assert.ok(!sceneState().calibrationKeys.has(midi));
   };
   playMidi(36);
-  assert.match(sceneState().calibrationPrompt, /^LIFT FINGER AND RETRY/);
+  assert.match(sceneState().calibrationPrompt, /^0 NOTES · LIFT FINGER AND TRY AGAIN/);
   sceneAction('lock');
   assert.equal(pins.length, 0);
   key('KeyZ');
   key('KeyZ');
-  fingertip = { x: pianoKey(36).x + 0.3, y: 0.8, z: -1.1 };
   key('KeyA');
-  assert.match(sceneState().calibrationPrompt, /PLAY C2/);
-  playMidi(60);
-  assert.match(sceneState().calibrationPrompt, /PLAY C2/);
-  playMidi(36);
-  assert.equal(sceneState().calibrationPrompt, 'PLAY C3 (2/5)');
-  for (const midi of [48, 60, 72, 84]) {
+  assert.equal(sceneState().calibrationKeys.size, 0);
+  assert.match(sceneState().calibrationPrompt, /^0 NOTES/);
+  fingertip = { x: pianoKey(67).x + 0.3, y: 0.8, z: -1.1 };
+  playMidi(67);
+  assert.equal(sceneState().calibrationPrompt, '1 NOTE · PLAY WIDELY SPACED KEYS');
+  for (const midi of [24, 48, 60, 72, 84, 96, 108]) {
     fingertip = { x: pianoKey(midi).x + 0.3, y: 0.8, z: -1.1 };
     playMidi(midi);
-    if (midi < 84) assert.match(sceneState().calibrationPrompt, /FIT ±0 mm/);
+    assert.match(sceneState().calibrationPrompt, /FIT ±0 mm/);
+    assert.equal(pins.length, 0);
   }
+  assert.equal(sceneState().calibrationPrompt, '8 NOTES · FIT ±0 mm · LOCK & PIN');
+  sceneAction('lock');
   assert.equal(pins.length, 1);
   assert.ok(Math.abs(pins[0].x - 0.3) < 1e-12);
   assert.match(stats(), /^0 hits · 0 misses/);
@@ -197,14 +208,17 @@ test('the web panel guides choosing, practicing, changing settings and starting 
 
   sceneAction('align');
   sceneAction('calibrate');
-  for (const midi of [36, 48, 60, 72, 84]) {
+  for (const midi of [36, 48]) {
     fingertip = { x: pianoKey(midi).x, y: midi % 24 === 0 ? 0.77 : 0.73, z: -1 };
     playMidi(midi);
   }
   assert.equal(pins.length, 3);
   assert.equal(sceneState().aligning, true);
-  assert.equal(sceneState().calibrationPrompt, 'FIT ±20 mm · RETRY');
-  assert.equal(sceneState().calibrationButton, 'Retry calibration');
-  sceneAction('calibrate');
-  assert.equal(sceneState().calibrationPrompt, 'PLAY C2 (1/5)');
+  assert.equal(sceneState().calibrationPrompt, '2 NOTES · FIT ±20 mm · PLAY MORE');
+  sceneAction('reset-calibration');
+  assert.equal(sceneState().calibrationPrompt, '0 NOTES · PLAY ANY KEYS');
+  sceneAction('lock');
+  assert.equal(pins.length, 3);
+  playMidi(48);
+  assert.equal(sceneState().calibrationPrompt, '1 NOTE · PLAY WIDELY SPACED KEYS');
 });

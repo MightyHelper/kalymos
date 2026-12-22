@@ -1,7 +1,6 @@
 import * as THREE from 'https://unpkg.com/three@0.179.1/build/three.module.js';
 import { fallingBars, fallingCueNotes, STRIKE_HEIGHT } from './falling-notes.js';
-import { pickPressedFingertip } from './keyboard-calibration.js';
-import { PIANO_KEYS, PIANO_WIDTH, pianoKey, pianoKeyColor } from './piano-layout.js';
+import { BLACK_KEY_Z, PIANO_KEYS, PIANO_WIDTH, pianoKey, pianoKeyColor } from './piano-layout.js';
 import {
   createStaffCanvas, positionStaffPlayhead, STAFF_BACKGROUND, STAFF_FEEDBACK_HEIGHT, STAFF_HEIGHT, STAFF_WIDTH,
 } from './staff-renderer.js';
@@ -42,7 +41,7 @@ function controlPanel() {
   let boxes = [];
   let last;
   function draw({
-    playLabel, bpm, notation, mode, title, aligning, immersive, placementStatus, calibrationPrompt, stepLabel, calibrationButton,
+    playLabel, bpm, notation, mode, title, aligning, immersive, placementStatus, calibrationPrompt, stepLabel,
   }, hover) {
     const header = aligning && immersive ? calibrationPrompt || 'CALIBRATE OR AIM + PINCH' :
       (placementStatus || (immersive ? 'XR CONTROLS' : 'PRACTICE')) + '  ·  ' + bpm + ' BPM';
@@ -51,14 +50,14 @@ function controlPanel() {
       notation: immersive ? notation : 'Notation: ' + notation,
       mode: mode === 'wait' ? 'Wait mode' : 'Rhythm flow', piece: 'Piece: ' + title,
       align: immersive ? 'Align / Pin' : 'Align in AR', lock: 'Lock & pin', restart: 'Restart', exit: 'Exit AR',
-      calibrate: calibrationButton, step: stepLabel,
+      calibrate: calibrationPrompt ? 'Stop calibration' : 'Calibrate (Play)', 'reset-calibration': 'Reset samples', step: stepLabel,
       left: '← Left', right: 'Right →', up: '↑ Up', down: 'Down ↓', away: 'Away', closer: 'Closer',
       'turn-left': '↶ Turn', 'turn-right': 'Turn ↷',
     };
     const signature = JSON.stringify([header, labels, hover]);
     if (signature === last) return;
     last = signature;
-    const rows = panelRows(immersive, aligning);
+    const rows = panelRows(immersive, aligning, Boolean(calibrationPrompt));
     const rowHeight = 350 / rows.length;
     boxes = rows.flatMap((row, i) => row.map((action, j) => ({
       action, x: 20 + j * 226, y: 62 + i * rowHeight, w: row.length === 1 ? 440 : 214, h: rowHeight - 12,
@@ -68,7 +67,13 @@ function controlPanel() {
     ctx.fillStyle = GOLD;
     ctx.font = '600 24px system-ui';
     ctx.textAlign = 'left';
-    ctx.fillText(header, 23, 39, 434);
+    if (calibrationPrompt) {
+      ctx.fillText('PLAY KEY CENTERS · ONE INDEX FINGER', 23, 27, 434);
+      ctx.font = '600 20px system-ui';
+      ctx.fillText(header, 23, 52, 434);
+    } else {
+      ctx.fillText(header, 23, 39, 434);
+    }
     ctx.textAlign = 'center';
     for (const { action, x, y, w, h } of boxes) {
       ctx.fillStyle = hover === action ? '#584628' : '#282b34';
@@ -126,7 +131,7 @@ export function createScene(container, hud, anchor, callbacks) {
       new THREE.BoxGeometry(key.width * 0.95, key.black ? 0.025 : 0.013, key.black ? 0.078 : 0.13),
       new THREE.MeshBasicMaterial(),
     );
-    mesh.position.set(key.x, key.black ? 0.01 : 0, key.black ? -0.027 : 0);
+    mesh.position.set(key.x, key.black ? 0.01 : 0, key.black ? BLACK_KEY_Z : 0);
     root.add(mesh);
     return { key, mesh };
   });
@@ -313,8 +318,7 @@ export function createScene(container, hud, anchor, callbacks) {
     for (const id of fingertipHistory.keys()) {
       if (!seen?.has(id)) fingertipHistory.delete(id);
     }
-    const position = fingertips && pickPressedFingertip(fingertips);
-    fingertipSample = position ? { position, at } : undefined;
+    fingertipSample = fingertips?.length ? { fingertips, at } : undefined;
     for (let i = count; i < handDepth.length; i++) handDepth[i].visible = false;
   }
 
@@ -430,10 +434,11 @@ export function createScene(container, hud, anchor, callbacks) {
     }
     falling.visible = showFalling;
     if (showFalling) drawBars(engine);
-    const cues = showFalling ? fallingCueNotes(engine) : null;
+    const calibrating = Boolean(controls.calibrationPrompt);
+    const cues = showFalling && !calibrating ? fallingCueNotes(engine) : null;
     for (const { key, mesh } of keys) {
-      const pressed = engine.pressed.has(key.midi);
-      const sustained = controls.sustainedKeys.has(key.midi);
+      const pressed = (calibrating ? controls.calibrationKeys : engine.pressed).has(key.midi);
+      const sustained = !calibrating && controls.sustainedKeys.has(key.midi);
       const target = cues?.get(key.midi);
       const cueColor = target && (target.hand === 'left' ? TEAL : GOLD);
       mesh.material.color.set(pianoKeyColor(key, pressed, cueColor, sustained));
@@ -466,7 +471,7 @@ export function createScene(container, hud, anchor, callbacks) {
     },
     exit: () => session?.end(),
     pin: () => { if (anchor.aligning && anchor.base) requestedPin = true; },
-    calibrationFingertip: (now) => session?.visibilityState === 'visible' &&
-      fingertipSample && now - fingertipSample.at <= MAX_FINGERTIP_AGE_MS ? fingertipSample.position : null,
+    calibrationFingertips: (now) => session?.visibilityState === 'visible' &&
+      fingertipSample && now - fingertipSample.at <= MAX_FINGERTIP_AGE_MS ? fingertipSample.fingertips : [],
   };
 }

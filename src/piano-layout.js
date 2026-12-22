@@ -1,4 +1,5 @@
 export const PIANO_WIDTH = 1.224;
+export const BLACK_KEY_Z = -0.027;
 export const FIRST_NOTE = 21;
 export const LAST_NOTE = 108;
 

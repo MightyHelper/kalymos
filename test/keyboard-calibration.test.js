@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  CALIBRATION_NOTES, fitKeyboardPose, KeyboardCalibration, pickPressedFingertip,
+  fitKeyboardPose, KeyboardCalibration, pickPressedFingertip,
 } from '../src/keyboard-calibration.js';
 import { pianoKey } from '../src/piano-layout.js';
 
 function sample(midi, pose) {
   const key = pianoKey(midi);
-  const z = key.black ? -0.045 : 0;
+  const z = key.black ? -0.027 : 0;
   const cos = Math.cos(pose.yaw), sin = Math.sin(pose.yaw);
   return {
     midi, position: { x: pose.x + key.x * cos + z * sin, y: pose.y, z: pose.z - key.x * sin + z * cos },
@@ -76,7 +76,7 @@ test('prefers the strongest strike to either a resting hand or a lower neighbor'
 
 test('a single corrupted sample is excluded when the remaining keys give a tighter fit', () => {
   const pose = { x: 0.12, y: 0.74, z: -0.58, yaw: 18 * Math.PI / 180 };
-  const samples = CALIBRATION_NOTES.map((midi) => sample(midi, pose));
+  const samples = [36, 48, 60, 72, 84].map((midi) => sample(midi, pose));
   samples[2].position = { x: 0.17, y: 0.59, z: -0.41 };
   const fit = fitKeyboardPose(samples);
   assert.equal(fit.inliers, 4);
@@ -88,42 +88,51 @@ test('a single corrupted sample is excluded when the remaining keys give a tight
   }
 });
 
-test('collects prompted notes in order, previews after two, and completes after five', () => {
-  const calibration = new KeyboardCalibration();
-  const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0.2 };
-  assert.equal(calibration.capture(60, sample(60, pose).position), 'wrong-note');
-  assert.equal(calibration.capture(36, null), 'no-fingertip');
-  assert.equal(calibration.index, 0);
-  CALIBRATION_NOTES.forEach((midi, index) => {
-    assert.equal(calibration.note, midi);
-    const { position } = sample(midi, pose);
-    if (index === 1) {
-      assert.equal(calibration.capture(midi, sample(36, pose).position), 'no-fit');
-      assert.equal(calibration.note, midi);
-    }
-    assert.equal(calibration.capture(midi, position), 'accepted');
-    if (index === 0) assert.equal(calibration.fit, null);
-    else near(calibration.fit.rmsError, 0);
-  });
-  assert.equal(calibration.complete, true);
-  assert.equal(calibration.shouldAutoLock, true);
-  assert.equal(calibration.note, undefined);
-  assert.equal(calibration.capture(84, sample(84, pose).position), 'wrong-note');
+test('fits multiple outliers using a majority of widely spread measurements', () => {
+  const pose = { x: 0.12, y: 0.74, z: -0.58, yaw: 18 * Math.PI / 180 };
+  const samples = [48, 54, 60, 67, 73, 82, 96].map((midi) => sample(midi, pose));
+  samples[0].position.y -= 0.15;
+  samples[5].position.x += 0.19;
+  const fit = fitKeyboardPose(samples);
+  assert.equal(fit.inliers, 5);
+  assert.equal(fit.rejectedCount, 2);
+  for (const axis of ['x', 'y', 'z', 'yaw']) near(fit[axis], pose[axis]);
+  near(fit.rmsError, 0);
 });
 
-test('auto-lock requires five notes and at most 15 mm of RMS error', () => {
+test('accepts any note, retains narrow samples while waiting for a wider span, and rolls over at 40', () => {
+  const calibration = new KeyboardCalibration();
   const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0.2 };
-  for (const [rms, locks] of [[0.014, true], [0.02, false]]) {
-    const calibration = new KeyboardCalibration();
-    CALIBRATION_NOTES.forEach((midi, index) => {
-      const { position } = sample(midi, pose);
-      position.y += (index % 2 ? 1 : -1) * rms / Math.sqrt(0.96);
-      assert.equal(calibration.capture(midi, position), 'accepted');
-      if (index < 4) assert.equal(calibration.shouldAutoLock, false);
-    });
-    assert.equal(calibration.complete, true);
-    assert.equal(calibration.fit.rejectedCount, 0);
-    near(calibration.fit.rmsError, rms);
-    assert.equal(calibration.shouldAutoLock, locks);
-  }
+  const strike = (midi) => [{ ...sample(midi, pose).position, dy: -0.008 }];
+  assert.equal(calibration.capture(128, strike(72)), 'invalid-note');
+  assert.equal(calibration.capture(72, []), 'no-fingertip');
+  assert.equal(calibration.sampleCount, 0);
+  assert.equal(calibration.capture(72, strike(72)), 'accepted');
+  assert.equal(calibration.capture(73, strike(73)), 'accepted');
+  assert.equal(calibration.sampleCount, 2);
+  assert.equal(calibration.fit, null);
+  assert.equal(calibration.capture(37, strike(37)), 'accepted');
+  near(calibration.fit.rmsError, 0);
+  for (let i = 0; i < 40; i++) assert.equal(calibration.capture(73, strike(73)), 'accepted');
+  assert.equal(calibration.sampleCount, 40);
+  assert.equal(calibration.fit, null);
+  assert.equal(calibration.capture(48, strike(48)), 'accepted');
+  near(calibration.fit.rmsError, 0);
+});
+
+test('uses the nearest downward strike to the predicted key instead of the fastest or lowest finger', () => {
+  const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0.2 };
+  const calibration = new KeyboardCalibration();
+  for (const midi of [36, 84]) calibration.capture(midi, [{ ...sample(midi, pose).position, dy: -0.02 }]);
+  const predicted = sample(61, pose).position;
+  const stationary = { ...predicted, dy: 0 };
+  const right = { ...predicted, dy: -0.008 };
+  const other = { ...right, x: right.x + 0.08, y: right.y - 0.03, dy: -0.03 };
+  const tooFar = { ...other, x: right.x + 0.26 };
+  assert.equal(pickPressedFingertip([stationary, other, right], predicted), right);
+  assert.equal(pickPressedFingertip([stationary, tooFar], predicted), null);
+  assert.equal(calibration.capture(61, [stationary, other, right]), 'accepted');
+  near(calibration.fit.rmsError, 0);
+  assert.equal(calibration.capture(61, [stationary, tooFar]), 'no-fingertip');
+  assert.equal(calibration.sampleCount, 3);
 });

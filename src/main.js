@@ -1,8 +1,8 @@
-import { noteName } from '../midi.js';
 import { AnchorController } from './anchor-controller.js';
-import { CALIBRATION_NOTES, KeyboardCalibration } from './keyboard-calibration.js';
+import { KeyboardCalibration } from './keyboard-calibration.js';
 import { connectMidi } from './midi-input.js';
 import { PIECES } from './music.js';
+import { pianoKey } from './piano-layout.js';
 import { PracticeSession } from './practice-session.js';
 
 const $ = (id) => document.getElementById(id);
@@ -26,6 +26,7 @@ const anchor = new AnchorController(storage);
 const practice = new PracticeSession(storage);
 const { engine } = practice;
 const sustainedKeys = new Set();
+const calibrationKeys = new Set();
 let pedalDown = false;
 let midiStatus = '';
 let scene;
@@ -74,21 +75,23 @@ function fitLabel(fit) {
 
 function calibrationPrompt() {
   if (!calibration) return '';
-  if (calibration.complete) return fitLabel(calibration.fit) + (calibration.shouldAutoLock ? ' · LOCKING…' : ' · RETRY');
-  const prompt = 'PLAY ' + noteName(calibration.note) + ' (' + (calibration.index + 1) + '/' + CALIBRATION_NOTES.length + ')';
-  if (calibrationHint) return calibrationHint + ' · ' + prompt;
-  return calibration.fit ? prompt + ' · ' + fitLabel(calibration.fit) : prompt;
+  const count = calibration.sampleCount;
+  const notes = count + (count === 1 ? ' NOTE · ' : ' NOTES · ');
+  const fit = calibration.fit;
+  if (!fit) return notes + (calibrationHint || (count ? 'PLAY WIDELY SPACED KEYS' : 'PLAY ANY KEYS'));
+  return notes + fitLabel(fit) + ' · ' + (calibrationHint || (fit.rmsError > 0.015 ? 'PLAY MORE' : 'LOCK & PIN'));
 }
 
 function stopCalibration() {
   calibration = undefined;
   calibrationHint = '';
+  calibrationKeys.clear();
 }
 
 function lockPlacement() {
   if (calibration) {
     if (!calibration.fit) {
-      calibrationHint = 'NEED TWO TRACKED NOTES';
+      calibrationHint = 'PLAY WIDELY SPACED KEYS';
       return;
     }
     calibrationResult = fitLabel(calibration.fit);
@@ -117,7 +120,8 @@ function renderControls() {
   if (immersive) {
     pin.disabled = !anchor.aligning || !anchor.base;
     setText($('xr-status'), anchor.pending ? 'Pinning…' : anchor.aligning ?
-      calibrationPrompt() || 'Select Calibrate (Play), or aim at the center of the keys and pinch to place manually.' :
+      (calibration ? 'Play key centers with one index finger. ' + calibrationPrompt() :
+        'Select Calibrate (Play), or aim at the center of the keys and pinch to place manually.') :
       anchor.status || 'Select Align / Pin on the panel to place the keyboard.');
   }
 }
@@ -193,14 +197,16 @@ function action(name) {
   } else if (name === 'lock' && immersive) {
     lockPlacement();
   } else if (name === 'calibrate' && immersive && anchor.aligning) {
-    if (calibration && !calibration.complete) stopCalibration();
+    if (calibration) stopCalibration();
     else {
       engine.pause(performance.now());
       practice.save();
-      calibrationHint = '';
       calibrationResult = '';
       calibration = new KeyboardCalibration();
     }
+  } else if (name === 'reset-calibration' && calibration) {
+    calibrationHint = '';
+    calibration = new KeyboardCalibration();
   } else if (name === 'step' && (!immersive || anchor.aligning)) {
     anchor.toggleStep();
     syncAlign();
@@ -236,14 +242,11 @@ for (const button of hud.querySelectorAll('[data-placement]')) {
 const enableWebMidi = connectMidi({
   noteOn: (note, velocity, now, isMidi) => {
     if (calibration) {
-      if (!isMidi || calibration.complete) return;
-      const result = calibration.capture(note, scene.calibrationFingertip(now));
-      calibrationHint = result === 'no-fingertip' ? 'LIFT FINGER AND RETRY' :
-        result === 'no-fit' ? 'MOVE TO THE PROMPTED KEY' : '';
-      if (result === 'accepted') {
-        if (calibration.fit) anchor.previewPlacement(calibration.fit);
-        if (calibration.shouldAutoLock) lockPlacement();
-      }
+      if (!isMidi || !pianoKey(note)) return;
+      calibrationKeys.add(note);
+      const result = calibration.capture(note, scene.calibrationFingertips(now));
+      calibrationHint = result === 'no-fingertip' ? 'LIFT FINGER AND TRY AGAIN' : '';
+      if (result === 'accepted' && calibration.fit) anchor.previewPlacement(calibration.fit);
       renderControls();
       return;
     }
@@ -253,7 +256,8 @@ const enableWebMidi = connectMidi({
     renderControls();
   },
   noteOff: (note, { forced = false } = {}) => {
-    if (!forced && pedalDown && engine.pressed.has(note)) sustainedKeys.add(note);
+    if (calibrationKeys.delete(note) || !engine.pressed.has(note)) return;
+    if (!forced && pedalDown) sustainedKeys.add(note);
     engine.noteOff(note);
   },
   status: (text) => {
@@ -289,7 +293,7 @@ async function initialize() {
       action: (name) => { if (name !== 'align' || immersive) action(name); },
       calibrating: () => Boolean(calibration),
       tick: () => {
-        if (!anchor.aligning) stopCalibration();
+        if (calibration && !anchor.aligning) stopCalibration();
         const now = performance.now();
         const active = playing();
         if ((active && now - lastCheckpoint >= 1000) || (!active && wasPlaying)) {
@@ -303,9 +307,8 @@ async function initialize() {
       state: () => ({
         playLabel: playLabel(), bpm: engine.bpm, notation: notation.value,
         mode: engine.mode, title: engine.piece.title,
-        aligning: anchor.aligning, immersive, sustainedKeys,
+        aligning: anchor.aligning, immersive, sustainedKeys, calibrationKeys,
         calibrationPrompt: calibrationPrompt(), stepLabel: stepLabel(),
-        calibrationButton: !calibration ? 'Calibrate (Play)' : calibration.complete ? 'Retry calibration' : 'Stop calibration',
         placementStatus: anchor.pending ? 'PINNING…' :
           calibrationResult || (anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : ''),
       }),

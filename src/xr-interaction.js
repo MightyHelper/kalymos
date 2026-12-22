@@ -8,8 +8,10 @@ const ALIGN_ROWS = [
   ['calibrate', 'step'], ['left', 'right'], ['up', 'down'], ['away', 'closer'], ['turn-left', 'turn-right'], ['lock', 'exit'],
 ];
 
-export function panelRows(immersive, aligning) {
-  return immersive ? (aligning ? ALIGN_ROWS : PRACTICE_ROWS) : DESKTOP_ROWS;
+export function panelRows(immersive, aligning, calibrating = false) {
+  if (!immersive) return DESKTOP_ROWS;
+  if (!aligning) return PRACTICE_ROWS;
+  return calibrating ? [['calibrate', 'reset-calibration'], ['step'], ...ALIGN_ROWS.slice(1)] : ALIGN_ROWS;
 }
 
 export function isHandInPlayZone(point) {
