@@ -26,3 +26,13 @@ Quest has no system pairing screen for BLE MIDI, so the page also offers a bypas
 2. In the "Experimental: direct Bluetooth" section, check that "Browser exposes Web Bluetooth" passes. If it fails, Quest Browser has no Web Bluetooth and the bypass can't run.
 3. Tap "Connect WU-BT10" and pick "WU-BT10 MIDI" in the chooser. If it isn't listed, try "Show all devices".
 4. Press and release a key: the section turns PASS. If it shows FAIL, follow its "Next:" line.
+
+### Quest relay app (Bluetooth to WebSocket)
+
+Quest Browser has no Web Bluetooth, and Horizon OS rejects Android's `MidiManager.openBluetoothDevice`, so `android/` holds "Kalymos MIDI relay", a small Android app (SDK 34, no dependencies). It scans for the WU-BT10 (or any device advertising the BLE MIDI service), subscribes to its MIDI characteristic through `BluetoothGatt`, and streams each MIDI message as JSON to `ws://localhost:8765` (`{"type":"midi","data":[144,60,100],"time":...}` plus `{"type":"status","state":"scanning|connecting|connected|streaming|not-found|disconnected|...",...}`). The tester page reads it in its "Quest relay app" section (`relay.js`, `relay-app.js`).
+
+1. Build: `cd android && ./gradlew assembleDebug` (JDK 17, Android SDK 34), or download the `kalymos-midi-relay-apk` artifact from the Test workflow. Unit tests: `./gradlew testDebugUnitTest`.
+2. Sideload: `adb install -r app-debug.apk` (Quest developer mode), or via SideQuest/Meta Quest Developer Hub. Close Casio Music Space and disconnect the WU-BT10 from other devices.
+3. Open "Kalymos MIDI relay" from Library > Unknown sources and allow "Nearby devices". It starts relaying on launch and keeps running in the background (foreground service); the status line goes scanning → connecting → streaming.
+4. Tap "Open monitor" (http://localhost:8765/, served by the app) and press keys to check the relay alone, or "Send test note" to check the browser link without the piano.
+5. Open the tester, tap "Connect relay" in the "Quest relay app" section, then press and release a key: the section turns PASS.

@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'io.github.mightyhelper.kalymos.relay'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'io.github.mightyhelper.kalymos.relay'
+        minSdk 29
+        targetSdk 34
+        versionCode 3
+        versionName '0.1.2'
+    }
+
+    // Shared debug key so CI and local APKs install over each other (not a secret: Android's default debug credentials).
+    signingConfigs {
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
