@@ -11,6 +11,7 @@ const validPosition = (point) => point &&
 export function pickPressedFingertip(fingertips, predicted) {
   let lowest = null;
   let strike = null;
+  let nearestStrike = null;
   let hasMotion = false;
   let nearest = KEY_MATCH_RADIUS_METERS ** 2;
   for (const point of fingertips) {
@@ -23,13 +24,14 @@ export function pickPressedFingertip(fingertips, predicted) {
       const distance = distanceSquared(point, predicted);
       if (distance <= nearest) {
         nearest = distance;
-        strike = point;
+        nearestStrike = point;
       }
-    } else if (!strike || point.dy < strike.dy || (point.dy === strike.dy && point.y < strike.y)) {
+    }
+    if (!strike || point.dy < strike.dy || (point.dy === strike.dy && point.y < strike.y)) {
       strike = point;
     }
   }
-  return hasMotion || predicted ? strike : lowest;
+  return hasMotion || predicted ? nearestStrike ?? strike : lowest;
 }
 
 function distanceSquared(a, b) {

@@ -146,10 +146,27 @@ test('uses the nearest downward strike to the predicted key instead of the faste
   const right = { ...predicted, dy: -0.008 };
   const other = { ...right, x: right.x + 0.08, y: right.y - 0.03, dy: -0.03 };
   const tooFar = { ...other, x: right.x + 0.26 };
+  const weakerFar = { ...tooFar, x: right.x + 0.255, dy: -0.01 };
   assert.equal(pickPressedFingertip([stationary, other, right], predicted), right);
-  assert.equal(pickPressedFingertip([stationary, tooFar], predicted), null);
+  assert.equal(pickPressedFingertip([stationary, tooFar, weakerFar], predicted), tooFar);
   assert.equal(calibration.capture(61, [stationary, other, right]), 'accepted');
   near(calibration.fit.rmsError, 0);
-  assert.equal(calibration.capture(61, [stationary, tooFar]), 'no-fingertip');
+  assert.equal(calibration.capture(61, [stationary]), 'no-fingertip');
+  assert.equal(calibration.sampleCount, 3);
+});
+
+test('accepts a distant strike to correct a misangled two-note fit', () => {
+  const calibration = new KeyboardCalibration();
+  const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0 };
+  const strike = (midi, placement = pose) => ({ ...sample(midi, placement).position, dy: -0.008 });
+  const wrongPose = { ...pose, yaw: Math.PI / 2 };
+  calibration.capture(60, [strike(60, wrongPose)]);
+  calibration.capture(72, [strike(72, wrongPose)]);
+  near(calibration.fit.yaw, wrongPose.yaw);
+  const distantStrike = strike(96);
+  const predicted = strike(96, calibration.fit);
+  assert.ok(Math.hypot(distantStrike.x - predicted.x, distantStrike.z - predicted.z) > 0.25);
+  assert.equal(calibration.capture(96, [distantStrike]), 'accepted');
+  assert.ok(Math.abs(calibration.fit.yaw) < Math.PI / 4);
   assert.equal(calibration.sampleCount, 3);
 });
