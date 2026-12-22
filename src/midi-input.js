@@ -4,7 +4,8 @@ import { RELAY_URL, parseRelayMessage } from '../relay.js';
 const keyboard = new Map([
   ['KeyA', 60], ['KeyW', 61], ['KeyS', 62], ['KeyE', 63], ['KeyD', 64],
   ['KeyF', 65], ['KeyT', 66], ['KeyG', 67], ['KeyY', 68], ['KeyH', 69],
-  ['KeyU', 70], ['KeyJ', 71], ['KeyK', 72],
+  ['KeyU', 70], ['KeyJ', 71], ['KeyK', 72], ['KeyO', 73], ['KeyL', 74],
+  ['KeyP', 75], ['Semicolon', 76],
 ]);
 
 export function connectMidi({ noteOn, noteOff, status }) {
@@ -12,8 +13,10 @@ export function connectMidi({ noteOn, noteOff, status }) {
   let relay = 'offline';
   let access;
   let midiError = false;
+  let octave = 0;
   const ports = new Set();
   const held = new Map();
+  const typing = new Map();
 
   function updateStatus() {
     const midi = ports.size ? ' · Web MIDI ready' : midiError ? ' · Web MIDI unavailable' : '';
@@ -103,16 +106,29 @@ export function connectMidi({ noteOn, noteOff, status }) {
   }
 
   window.addEventListener('keydown', (event) => {
-    const note = keyboard.get(event.code);
-    if (!note || event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
         ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) || event.target?.isContentEditable) return;
-    receive('typing', { type: 'note-on', note, velocity: 90 });
+    const { code } = event;
+    if (code === 'KeyZ' || code === 'KeyX') {
+      octave = Math.min(2, Math.max(-2, octave + (code === 'KeyZ' ? -1 : 1)));
+      return;
+    }
+    if (!keyboard.has(code) || typing.has(code)) return;
+    const note = keyboard.get(code) + octave * 12;
+    const alreadyHeld = [...typing.values()].includes(note);
+    typing.set(code, note);
+    if (!alreadyHeld) receive('typing', { type: 'note-on', note, velocity: 90 });
   });
   window.addEventListener('keyup', (event) => {
-    const note = keyboard.get(event.code);
-    if (note) receive('typing', { type: 'note-off', note });
+    const note = typing.get(event.code);
+    if (typing.delete(event.code) && ![...typing.values()].includes(note)) {
+      receive('typing', { type: 'note-off', note });
+    }
   });
-  window.addEventListener('blur', () => release('typing'));
+  window.addEventListener('blur', () => {
+    typing.clear();
+    release('typing');
+  });
   connectRelay();
   updateStatus();
 
