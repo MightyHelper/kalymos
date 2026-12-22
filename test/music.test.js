@@ -66,3 +66,11 @@ test('generated chromatic chord tones use distinct staff steps without changing 
   const written = right.map(({ midi, spelling }) => staffNote(midi, 'treble', spelling));
   assert.deepEqual(written.map(({ step, accidental }) => [step, accidental]), [[6, '#'], [7, 'natural']]);
 });
+
+test('a chromatic pitch keeps its spelling within a measure, including a respelled chord tone', () => {
+  for (const [seed, beats, midi] of [[8, [5, 6], 70], [13, [12, 13], 75]]) {
+    const { events } = generateExercise('advanced', seed);
+    const repeated = beats.map((beat) => events.find((event) => event.beat === beat).notes[0]);
+    assert.deepEqual(repeated.map((note) => [note.midi, note.spelling]), [[midi, '#'], [midi, '#']]);
+  }
+});

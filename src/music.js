@@ -66,33 +66,43 @@ export function generateExercise(difficulty, seed) {
     return Math.floor(state / 4294967296 * n);
   };
   const events = [];
+  const meter = 4;
+  const chromaticGroups = new Map();
   let degree = 0;
   for (let beat = 0; beat < 16;) {
     const last = beat === 15;
     const advanced = difficulty === 'advanced';
-    const duration = advanced && (beat % 4 === 2 || beat % 1 === 0.5) ? 0.5 : 1;
-    const bass = left.length && (advanced || beat % 4 === 0) ? [last ? 48 : left[random(left.length)]] : [];
-    const useRight = advanced || !left.length || beat % 4 !== 2;
+    const duration = advanced && (beat % meter === 2 || beat % 1 === 0.5) ? 0.5 : 1;
+    const bass = left.length && (advanced || beat % meter === 0) ? [last ? 48 : left[random(left.length)]] : [];
+    const useRight = advanced || !left.length || beat % meter !== 2;
     const notes = useRight ? [last ? 60 : right[degree]] : [left[random(left.length)]];
     let spelling;
-    if (advanced && !last && (beat % 4 === 1 || random(5) === 0)) {
+    if (advanced && !last && (beat % meter === 1 || random(5) === 0)) {
       spelling = [4, 11].includes(notes[0] % 12) ? 'b' : '#';
       notes[0] += spelling === 'b' ? -1 : 1;
     }
-    if (advanced && beat % 4 === 0) {
+    if (advanced && beat % meter === 0) {
       const third = right[Math.min(right.length - 1, degree + 2)];
-      const upper = third > notes[0] ? third : notes[0] + 4;
-      if (spelling === 'b' && staffNote(notes[0], 'treble', 'b').step === staffNote(upper, 'treble').step) {
-        spelling = '#';
-      }
-      notes.push(upper);
+      notes.push(third > notes[0] ? third : notes[0] + 4);
     }
     const lower = bass.filter((midi) => !notes.includes(midi));
     const next = event(beat, useRight ? notes : [], useRight ? lower : notes, duration);
-    if (spelling) next.notes[0].spelling = spelling;
+    if (spelling) {
+      const [midi, upper] = notes;
+      const groupKey = Math.floor(beat / meter) + '/' + (midi % 12);
+      const group = chromaticGroups.get(groupKey) ?? { spelling, notes: [] };
+      if (upper !== undefined && staffNote(midi, 'treble', 'b').step === staffNote(upper, 'treble').step) {
+        group.spelling = '#';
+      }
+      group.notes.push(next.notes[0]);
+      chromaticGroups.set(groupKey, group);
+    }
     events.push(next);
     degree = Math.max(0, Math.min(right.length - 1, degree + random(5) - 2));
     beat += duration;
   }
-  return { title: 'Generated · ' + difficulty, bpm, meter: 4, events };
+  for (const { spelling, notes } of chromaticGroups.values()) {
+    for (const note of notes) note.spelling = spelling;
+  }
+  return { title: 'Generated · ' + difficulty, bpm, meter, events };
 }
