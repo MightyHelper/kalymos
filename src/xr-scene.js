@@ -1,5 +1,6 @@
 import * as THREE from 'https://unpkg.com/three@0.179.1/build/three.module.js';
 import { fallingBars, fallingCueNotes, STRIKE_HEIGHT } from './falling-notes.js';
+import { pickPressedFingertip } from './keyboard-calibration.js';
 import { PIANO_KEYS, PIANO_WIDTH, pianoKey, pianoKeyColor } from './piano-layout.js';
 import {
   createStaffCanvas, positionStaffPlayhead, STAFF_BACKGROUND, STAFF_FEEDBACK_HEIGHT, STAFF_HEIGHT, STAFF_WIDTH,
@@ -14,6 +15,9 @@ const BG = '#0e0f12';
 const GOLD = '#e6be72';
 const TEAL = '#53d8c4';
 const BAR_DEPTH = 0.018;
+const MAX_FINGERTIP_AGE_MS = 100;
+const STRIKE_WINDOW_MS = 120;
+const MIN_STRIKE_SAMPLE_AGE_MS = 24;
 
 function controlPanel() {
   const canvas = document.createElement('canvas');
@@ -37,14 +41,17 @@ function controlPanel() {
   place(false);
   let boxes = [];
   let last;
-  function draw({ playLabel, bpm, notation, mode, title, aligning, immersive, placementStatus }, hover) {
-    const header = aligning && immersive ? 'AIM AT KEY CENTER + PINCH' :
+  function draw({
+    playLabel, bpm, notation, mode, title, aligning, immersive, placementStatus, calibrationPrompt, stepLabel, calibrationButton,
+  }, hover) {
+    const header = aligning && immersive ? calibrationPrompt || 'CALIBRATE OR AIM + PINCH' :
       (placementStatus || (immersive ? 'XR CONTROLS' : 'PRACTICE')) + '  ·  ' + bpm + ' BPM';
     const labels = {
       play: playLabel, slower: '− Tempo', faster: '+ Tempo',
       notation: immersive ? notation : 'Notation: ' + notation,
       mode: mode === 'wait' ? 'Wait mode' : 'Rhythm flow', piece: 'Piece: ' + title,
       align: immersive ? 'Align / Pin' : 'Align in AR', lock: 'Lock & pin', restart: 'Restart', exit: 'Exit AR',
+      calibrate: calibrationButton, step: stepLabel,
       left: '← Left', right: 'Right →', up: '↑ Up', down: 'Down ↓', away: 'Away', closer: 'Closer',
       'turn-left': '↶ Turn', 'turn-right': 'Turn ↷',
     };
@@ -61,7 +68,7 @@ function controlPanel() {
     ctx.fillStyle = GOLD;
     ctx.font = '600 24px system-ui';
     ctx.textAlign = 'left';
-    ctx.fillText(header, 23, 39);
+    ctx.fillText(header, 23, 39, 434);
     ctx.textAlign = 'center';
     for (const { action, x, y, w, h } of boxes) {
       ctx.fillStyle = hover === action ? '#584628' : '#282b34';
@@ -181,6 +188,8 @@ export function createScene(container, hud, anchor, callbacks) {
   let session;
   let requestedPin = false;
   let hover;
+  let fingertipSample;
+  const fingertipHistory = new Map();
 
   const observeSession = observeXRSession(renderer.xr, {
     restorePreview: () => {
@@ -193,12 +202,20 @@ export function createScene(container, hud, anchor, callbacks) {
       renderer.setClearAlpha(1);
       resize();
     },
-    onVisibility: (interrupted) => callbacks.engine().setXRState(true, interrupted, performance.now()),
+    onVisibility: (interrupted) => {
+      if (interrupted) {
+        fingertipSample = undefined;
+        fingertipHistory.clear();
+      }
+      callbacks.engine().setXRState(true, interrupted, performance.now());
+    },
     onEnd: () => {
       session?.removeEventListener('select', select);
       session = null;
       hover = undefined;
       requestedPin = false;
+      fingertipSample = undefined;
+      fingertipHistory.clear();
       anchor.reset();
       callbacks.onEnd();
       callbacks.engine().setXRState(false);
@@ -253,17 +270,32 @@ export function createScene(container, hud, anchor, callbacks) {
   }
 
   function currentAlignmentTarget() {
-    return anchor.aligning && !requestedPin ?
+    return anchor.aligning && !requestedPin && !callbacks.calibrating() ?
       alignmentTarget(ray.ray.origin, ray.ray.direction, anchor.placement.y, viewerPosition) : null;
   }
 
   function drawHandDepth(frame, space) {
     let count = 0;
+    const fingertips = callbacks.calibrating() && session.visibilityState === 'visible' ? [] : null;
+    const seen = fingertips ? new Set() : null;
+    const at = fingertips ? performance.now() : 0;
     if (space) {
       for (const source of frame.session.inputSources) {
         if (!source.hand) continue;
-        for (const joint of source.hand.values()) {
+        for (const [name, joint] of source.hand) {
           const pose = frame.getJointPose?.(joint, space);
+          if (fingertips && pose && name.endsWith('-tip')) {
+            const id = source.handedness + ':' + name;
+            const { x, y, z } = pose.transform.position;
+            seen.add(id);
+            const history = fingertipHistory.get(id) ?? [];
+            while (history.length && at - history[0].at > STRIKE_WINDOW_MS) history.shift();
+            const earlier = history[0];
+            const dy = earlier && at - earlier.at >= MIN_STRIKE_SAMPLE_AGE_MS ? y - earlier.y : undefined;
+            fingertips.push({ x, y, z, dy });
+            history.push({ y, at });
+            fingertipHistory.set(id, history);
+          }
           if (!pose || !(pose.radius > 0)) continue;
           let mesh = handDepth[count++];
           if (!mesh) {
@@ -278,6 +310,11 @@ export function createScene(container, hud, anchor, callbacks) {
         }
       }
     }
+    for (const id of fingertipHistory.keys()) {
+      if (!seen?.has(id)) fingertipHistory.delete(id);
+    }
+    const position = fingertips && pickPressedFingertip(fingertips);
+    fingertipSample = position ? { position, at } : undefined;
     for (let i = count; i < handDepth.length; i++) handDepth[i].visible = false;
   }
 
@@ -429,5 +466,7 @@ export function createScene(container, hud, anchor, callbacks) {
     },
     exit: () => session?.end(),
     pin: () => { if (anchor.aligning && anchor.base) requestedPin = true; },
+    calibrationFingertip: (now) => session?.visibilityState === 'visible' &&
+      fingertipSample && now - fingertipSample.at <= MAX_FINGERTIP_AGE_MS ? fingertipSample.position : null,
   };
 }

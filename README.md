@@ -5,7 +5,11 @@ Experimental WebXR sight-reading system for piano, beginning with direct Bluetoo
 
 Open [Kalymos](https://mightyhelper.github.io/kalymos/) in Quest Browser with the MIDI relay running. Choose a piece or generate a new exercise at your difficulty, select Standard, Synthesia, or Both, and choose Wait for notes or Rhythm flow. Use **Enter AR** after setup. The desktop preview also works with typing keys or the **Enable Web MIDI** button.
 
-In AR, aim your hand ray at the panel above the keys and pinch **Align / Pin**. Lift your hand clear of the keys, aim the reticle at the center of the real keys, and pinch to preview placement. Use the alignment buttons for fine adjustments, then select **Lock & pin**. Placement is manual; Kalymos does not detect the piano. The panel also lets you play, pause, restart, adjust tempo, change piece, notation or practice mode, and exit AR. Pinches near the keyboard are ignored, and once locked, pinches outside the panel are ignored. Rhythm Flow pauses if the AR view is obscured; select **Resume** to continue. If spatial anchors are unavailable, Kalymos fixes the rail in the current XR reference space instead. Alignment offsets are saved, but pin again after entering a new XR session.
+In AR, aim your hand ray at the panel above the keys and pinch **Align / Pin**, then **Calibrate (Play)**. With your MIDI piano connected, lift one finger and play each of the five prompted Cs, keeping the striking finger visible to the headset. The rail starts following the fit after two notes. The panel shows the fit error in millimeters: after the last note, a fit at or below 15 mm RMS pins automatically; a larger error leaves alignment unlocked so you can select **Retry calibration**. You can also select **Lock & pin** once a fit is available.
+
+To place the rail manually, lift your hand clear of the keys, aim the reticle at the center of the real keys, and pinch. Use **Step: Coarse** for 5 cm / 5° moves or **Step: Fine** for 5 mm / 0.5° adjustments. Reopen **Align / Pin** to fine-tune a locked placement, then select **Lock & pin** again.
+
+The panel also lets you play, pause, restart, adjust tempo, change piece, notation or practice mode, and exit AR. Pinches near the keyboard are ignored, and once locked, pinches outside the panel are ignored. Rhythm Flow pauses if the AR view is obscured; select **Resume** to continue. If spatial anchors are unavailable, Kalymos fixes the rail in the current XR reference space instead. Alignment offsets are saved, but pin again after entering a new XR session.
 
 ## MIDI tester
 

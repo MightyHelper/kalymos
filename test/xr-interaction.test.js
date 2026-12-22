@@ -56,6 +56,9 @@ test('the forward panel offers hand-accessible AR practice and alignment control
   }
   assert.ok(panelRows(true, true).flat().includes('lock'));
   assert.ok(panelRows(true, true).flat().includes('exit'));
+  assert.deepEqual(panelRows(true, true)[0], ['calibrate', 'step']);
+  assert.ok(!actions.includes('calibrate'));
+  assert.ok(!panelRows(false, true).flat().includes('step'));
   assert.ok(!panelRows(false, false).flat().includes('exit'));
   const css = readFileSync(new URL('../sight-reading.css', import.meta.url), 'utf8');
   assert.ok(css.includes('.hud:xr-overlay {'));

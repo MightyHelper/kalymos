@@ -56,7 +56,7 @@ export function connectMidi({ noteOn, noteOff, status, relayChange, pedal }, {
         return;
       }
       notes.set(id, note);
-      noteOn(note, velocity, performance.now());
+      noteOn(note, velocity, performance.now(), source !== 'typing');
     } else if (notes.delete(id) && ![...held.values()].some((keys) => [...keys.values()].includes(note))) {
       noteOff(note);
     }

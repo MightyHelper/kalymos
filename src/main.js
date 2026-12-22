@@ -1,4 +1,6 @@
+import { noteName } from '../midi.js';
 import { AnchorController } from './anchor-controller.js';
+import { CALIBRATION_NOTES, KeyboardCalibration } from './keyboard-calibration.js';
 import { connectMidi } from './midi-input.js';
 import { PIECES } from './music.js';
 import { PracticeSession } from './practice-session.js';
@@ -13,9 +15,10 @@ const difficulty = $('difficulty');
 const enter = $('enter');
 const align = $('align');
 const pin = $('pin');
+const step = $('alignment-step');
 const placementActions = {
-  left: ['x', -0.02], right: ['x', 0.02], up: ['y', 0.02], down: ['y', -0.02],
-  away: ['z', -0.02], closer: ['z', 0.02], 'turn-left': ['yaw', 0.035], 'turn-right': ['yaw', -0.035],
+  left: ['x', -1], right: ['x', 1], up: ['y', 1], down: ['y', -1],
+  away: ['z', -1], closer: ['z', 1], 'turn-left': ['yaw', 1], 'turn-right': ['yaw', -1],
 };
 let storage;
 try { storage = window.localStorage; } catch { /* Optional on this origin. */ }
@@ -27,6 +30,9 @@ let pedalDown = false;
 let midiStatus = '';
 let scene;
 let immersive = false;
+let calibration;
+let calibrationHint = '';
+let calibrationResult = '';
 let alignOnEntry = false;
 let supported = false;
 let failure = '';
@@ -53,9 +59,41 @@ function playLabel() {
 
 function syncOffset() {
   const { x, y, z, yaw } = anchor.offset;
-  setText($('offset'), 'Saved offsets (cm): left/right ' + Math.round(x * 100) +
-    ', height ' + Math.round(y * 100) + ', depth ' + Math.round(z * 100) +
-    ' · rotation ' + Math.round(yaw * 180 / Math.PI) + '°');
+  setText($('offset'), 'Saved offsets (mm): left/right ' + Math.round(x * 1000) +
+    ', height ' + Math.round(y * 1000) + ', depth ' + Math.round(z * 1000) +
+    ' · rotation ' + (yaw * 180 / Math.PI).toFixed(1) + '°');
+}
+
+function stepLabel() {
+  return anchor.step === 'fine' ? 'Step: Fine' : 'Step: Coarse';
+}
+
+function fitLabel(fit) {
+  return 'FIT ±' + Math.round(fit.rmsError * 1000) + ' mm';
+}
+
+function calibrationPrompt() {
+  if (!calibration) return '';
+  if (calibration.complete) return fitLabel(calibration.fit) + (calibration.shouldAutoLock ? ' · LOCKING…' : ' · RETRY');
+  const prompt = 'PLAY ' + noteName(calibration.note) + ' (' + (calibration.index + 1) + '/' + CALIBRATION_NOTES.length + ')';
+  if (calibrationHint) return calibrationHint + ' · ' + prompt;
+  return calibration.fit ? prompt + ' · ' + fitLabel(calibration.fit) : prompt;
+}
+
+function stopCalibration() {
+  calibration = undefined;
+  calibrationHint = '';
+}
+
+function lockPlacement() {
+  if (calibration) {
+    if (!calibration.fit) {
+      calibrationHint = 'NEED TWO TRACKED NOTES';
+      return;
+    }
+    calibrationResult = fitLabel(calibration.fit);
+  }
+  scene.pin();
 }
 
 function renderControls() {
@@ -79,7 +117,7 @@ function renderControls() {
   if (immersive) {
     pin.disabled = !anchor.aligning || !anchor.base;
     setText($('xr-status'), anchor.pending ? 'Pinning…' : anchor.aligning ?
-      'Lift your hand clear of the keys, aim at their center and pinch to preview. Then select Lock & pin.' :
+      calibrationPrompt() || 'Select Calibrate (Play), or aim at the center of the keys and pinch to place manually.' :
       anchor.status || 'Select Align / Pin on the panel to place the keyboard.');
   }
 }
@@ -120,6 +158,7 @@ function choosePiece() {
 function syncAlign() {
   align.setAttribute('aria-pressed', String(immersive ? anchor.aligning : alignOnEntry));
   pin.hidden = !immersive;
+  setText(step, stepLabel());
 }
 
 function action(name) {
@@ -145,14 +184,28 @@ function action(name) {
     notation.selectedIndex = (notation.selectedIndex + 1) % notation.options.length;
     practice.setNotation(notation.value);
   } else if (name === 'align') {
-    if (immersive && anchor.aligning) scene.pin();
-    else if (immersive) anchor.setAligning(true);
-    else alignOnEntry = !alignOnEntry;
+    if (immersive && anchor.aligning) lockPlacement();
+    else if (immersive) {
+      calibrationResult = '';
+      anchor.setAligning(true);
+    } else alignOnEntry = !alignOnEntry;
     syncAlign();
   } else if (name === 'lock' && immersive) {
-    scene.pin();
-  } else if (Object.hasOwn(placementActions, name) && anchor.aligning) {
-    anchor.nudge(...placementActions[name]);
+    lockPlacement();
+  } else if (name === 'calibrate' && immersive && anchor.aligning) {
+    if (calibration && !calibration.complete) stopCalibration();
+    else {
+      engine.pause(performance.now());
+      practice.save();
+      calibrationHint = '';
+      calibrationResult = '';
+      calibration = new KeyboardCalibration();
+    }
+  } else if (name === 'step' && (!immersive || anchor.aligning)) {
+    anchor.toggleStep();
+    syncAlign();
+  } else if (Object.hasOwn(placementActions, name) && (!immersive || anchor.aligning)) {
+    anchor.nudgeStep(...placementActions[name]);
     syncOffset();
   }
   renderControls();
@@ -175,16 +228,25 @@ $('restart').addEventListener('click', () => action('restart'));
 window.addEventListener('pagehide', () => practice.save());
 align.addEventListener('click', () => action('align'));
 pin.addEventListener('click', () => action('lock'));
-for (const button of hud.querySelectorAll('[data-axis]')) {
-  button.addEventListener('click', () => {
-    if (immersive && !anchor.aligning) return;
-    anchor.nudge(button.dataset.axis, Number(button.dataset.delta));
-    syncOffset();
-  });
+step.addEventListener('click', () => action('step'));
+for (const button of hud.querySelectorAll('[data-placement]')) {
+  button.addEventListener('click', () => action(button.dataset.placement));
 }
 
 const enableWebMidi = connectMidi({
-  noteOn: (note, velocity, now) => {
+  noteOn: (note, velocity, now, isMidi) => {
+    if (calibration) {
+      if (!isMidi || calibration.complete) return;
+      const result = calibration.capture(note, scene.calibrationFingertip(now));
+      calibrationHint = result === 'no-fingertip' ? 'LIFT FINGER AND RETRY' :
+        result === 'no-fit' ? 'MOVE TO THE PROMPTED KEY' : '';
+      if (result === 'accepted') {
+        if (calibration.fit) anchor.previewPlacement(calibration.fit);
+        if (calibration.shouldAutoLock) lockPlacement();
+      }
+      renderControls();
+      return;
+    }
     sustainedKeys.delete(note);
     engine.noteOn(note, velocity, now);
     if (engine.started !== null) practice.save();
@@ -225,7 +287,9 @@ async function initialize() {
     scene = createScene($('scene'), hud, anchor, {
       engine: () => engine,
       action: (name) => { if (name !== 'align' || immersive) action(name); },
+      calibrating: () => Boolean(calibration),
       tick: () => {
+        if (!anchor.aligning) stopCalibration();
         const now = performance.now();
         const active = playing();
         if ((active && now - lastCheckpoint >= 1000) || (!active && wasPlaying)) {
@@ -240,9 +304,14 @@ async function initialize() {
         playLabel: playLabel(), bpm: engine.bpm, notation: notation.value,
         mode: engine.mode, title: engine.piece.title,
         aligning: anchor.aligning, immersive, sustainedKeys,
-        placementStatus: anchor.pending ? 'PINNING…' : anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : '',
+        calibrationPrompt: calibrationPrompt(), stepLabel: stepLabel(),
+        calibrationButton: !calibration ? 'Calibrate (Play)' : calibration.complete ? 'Retry calibration' : 'Stop calibration',
+        placementStatus: anchor.pending ? 'PINNING…' :
+          calibrationResult || (anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : ''),
       }),
       onEnd: () => {
+        stopCalibration();
+        calibrationResult = '';
         immersive = false;
         engine.pause(performance.now());
         practice.save();
