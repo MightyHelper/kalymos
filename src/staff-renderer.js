@@ -114,14 +114,16 @@ export function createStaffCanvas() {
     const { piece, beat, target, feedback, hits, misses } = engine;
     const flash = feedback && now - feedback.at < 300 ? feedback : null;
     const cursor = Math.max(0, Math.round(beat * 48) / 48);
-    const token = [cursor, engine.index, hits, misses].join('/');
+    const measure = Math.max(0, Math.floor(beat / piece.meter));
+    const finalMeasure = Math.floor((piece.events.at(-1)?.beat ?? 0) / piece.meter);
+    const page = engine.mode === 'flow' ? Math.min(measure, Math.max(0, finalMeasure - 1)) :
+      Math.floor(measure / 2) * 2;
+    const token = [cursor, page, engine.index, hits, misses].join('/');
     if (lastPiece === piece && lastFrame === token && lastFeedback === flash) return false;
     lastPiece = piece;
     lastFrame = token;
     lastFeedback = flash;
 
-    const measure = Math.floor(cursor / piece.meter);
-    const page = Math.floor(measure / 2) * 2;
     const start = page * piece.meter;
     const end = start + 2 * piece.meter;
     const width = (RIGHT - LEFT) / (2 * piece.meter);
