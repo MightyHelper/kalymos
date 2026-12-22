@@ -8,14 +8,22 @@ const keyboard = new Map([
   ['KeyP', 75], ['Semicolon', 76],
 ]);
 
-export function connectMidi({ noteOn, noteOff, status }) {
+export function connectMidi({ noteOn, noteOff, status, relayChange, pedal }, {
+  WebSocket: Socket = globalThis.WebSocket,
+  setTimeout: schedule = globalThis.setTimeout,
+  clearTimeout: cancel = globalThis.clearTimeout,
+  connectTimeoutMs = 3000,
+  targetWindow = globalThis.window,
+} = {}) {
   let waitMs = 500;
   let relay = 'offline';
+  let relayConnected = false;
   let access;
   let midiError = false;
   let octave = 0;
   const ports = new Set();
   const held = new Map();
+  const sustain = new Set();
   const typing = new Map();
 
   function updateStatus() {
@@ -24,8 +32,20 @@ export function connectMidi({ noteOn, noteOff, status }) {
       (relay === 'offline' ? 'Typing keys' : 'Quest relay · ' + relay) + midi);
   }
 
+  function setPedal(source, down) {
+    const wasDown = sustain.size > 0;
+    if (down) sustain.add(source);
+    else sustain.delete(source);
+    const isDown = sustain.size > 0;
+    if (wasDown !== isDown) pedal?.(isDown);
+  }
+
   function receive(source, message) {
     const { note, velocity, type, channel = 1 } = message;
+    if (type === 'control-change' && message.controller === 64) {
+      setPedal(source, message.value >= 64);
+      return;
+    }
     if (type !== 'note-on' && type !== 'note-off') return;
     if (!held.has(source)) held.set(source, new Map());
     const notes = held.get(source);
@@ -43,48 +63,72 @@ export function connectMidi({ noteOn, noteOff, status }) {
   }
 
   function release(source) {
+    setPedal(source, false);
     const notes = held.get(source);
     if (!notes) return;
     held.delete(source);
     for (const note of new Set(notes.values())) {
-      if (![...held.values()].some((keys) => [...keys.values()].includes(note))) noteOff(note);
+      if (![...held.values()].some((keys) => [...keys.values()].includes(note))) noteOff(note, { forced: true });
     }
   }
 
   function setRelay(state) {
+    if (state === relay) return;
+    const previous = relay;
     relay = state;
     if (state === 'streaming') ports.forEach(release);
     else release('relay');
     updateStatus();
+    relayChange?.(state, previous);
   }
 
   function connectRelay() {
-    const retry = () => {
-      setRelay('offline');
-      setTimeout(connectRelay, waitMs);
+    let socket;
+    let handshake;
+    let finished = false;
+    const clearHandshake = () => {
+      if (handshake !== undefined) cancel(handshake);
+      handshake = undefined;
+    };
+    const retry = (closeSocket = false) => {
+      if (finished) return;
+      finished = true;
+      clearHandshake();
+      if (socket) {
+        socket.onopen = socket.onclose = socket.onmessage = null;
+        if (closeSocket) socket.close();
+      }
+      setRelay(relayConnected ? 'reconnecting' : 'offline');
+      schedule(connectRelay, waitMs);
       waitMs = Math.min(waitMs * 2, 8000);
     };
-    let socket;
     try {
-      socket = new WebSocket(RELAY_URL);
+      socket = new Socket(RELAY_URL);
     } catch {
       retry();
       return;
     }
     socket.onopen = () => {
+      if (finished) return;
+      clearHandshake();
+      relayConnected = true;
       waitMs = 500;
       setRelay('waiting for piano');
     };
-    socket.onclose = retry;
+    socket.onclose = () => retry();
     socket.onmessage = ({ data }) => {
+      if (finished) return;
       const message = parseRelayMessage(data);
       if (message.type === 'status') {
-        if (message.state !== relay) setRelay(message.state);
-      } else if (message.type === 'midi') {
-        if (!message.test && relay !== 'streaming') setRelay('streaming');
+        setRelay(message.state);
+      } else if (message.type === 'midi' && !message.test) {
+        if (relay !== 'streaming') setRelay('streaming');
         receive('relay', parseMessage(message.data));
       }
     };
+    handshake = schedule(() => {
+      if (socket.readyState === Socket.CONNECTING) retry(true);
+    }, connectTimeoutMs);
   }
 
   function syncMidi() {
@@ -105,7 +149,7 @@ export function connectMidi({ noteOn, noteOff, status }) {
     updateStatus();
   }
 
-  window.addEventListener('keydown', (event) => {
+  targetWindow.addEventListener('keydown', (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
         ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) || event.target?.isContentEditable) return;
     const { code } = event;
@@ -119,13 +163,13 @@ export function connectMidi({ noteOn, noteOff, status }) {
     typing.set(code, note);
     if (!alreadyHeld) receive('typing', { type: 'note-on', note, velocity: 90 });
   });
-  window.addEventListener('keyup', (event) => {
+  targetWindow.addEventListener('keyup', (event) => {
     const note = typing.get(event.code);
     if (typing.delete(event.code) && ![...typing.values()].includes(note)) {
       receive('typing', { type: 'note-off', note });
     }
   });
-  window.addEventListener('blur', () => {
+  targetWindow.addEventListener('blur', () => {
     typing.clear();
     release('typing');
   });
@@ -134,7 +178,7 @@ export function connectMidi({ noteOn, noteOff, status }) {
 
   return async function enableWebMidi() {
     try {
-      access ??= await navigator.requestMIDIAccess();
+      access ??= await targetWindow.navigator.requestMIDIAccess();
       access.onstatechange = syncMidi;
       midiError = false;
       syncMidi();
