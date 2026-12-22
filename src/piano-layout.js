@@ -16,3 +16,8 @@ export const PIANO_KEYS = Object.freeze(Array.from({ length: LAST_NOTE - FIRST_N
 export function pianoKey(midi) {
   return Number.isInteger(midi) ? PIANO_KEYS[midi - FIRST_NOTE] ?? null : null;
 }
+
+export function pianoKeyColor(key, pressed, cueColor, sustained) {
+  if (pressed) return '#71ffb1';
+  return cueColor ?? (sustained ? '#ac99c5' : key.black ? '#22252d' : '#eeebe3');
+}

@@ -1,6 +1,6 @@
 import * as THREE from 'https://unpkg.com/three@0.179.1/build/three.module.js';
 import { fallingBars, fallingCueNotes, STRIKE_HEIGHT } from './falling-notes.js';
-import { PIANO_KEYS, PIANO_WIDTH, pianoKey } from './piano-layout.js';
+import { PIANO_KEYS, PIANO_WIDTH, pianoKey, pianoKeyColor } from './piano-layout.js';
 import {
   createStaffCanvas, positionStaffPlayhead, STAFF_BACKGROUND, STAFF_FEEDBACK_HEIGHT, STAFF_HEIGHT, STAFF_WIDTH,
 } from './staff-renderer.js';
@@ -398,8 +398,8 @@ export function createScene(container, hud, anchor, callbacks) {
       const pressed = engine.pressed.has(key.midi);
       const sustained = controls.sustainedKeys.has(key.midi);
       const target = cues?.get(key.midi);
-      mesh.material.color.set(pressed ? '#71ffb1' : sustained ? '#ac99c5' :
-        target ? (target.hand === 'left' ? TEAL : GOLD) : key.black ? '#22252d' : '#eeebe3');
+      const cueColor = target && (target.hand === 'left' ? TEAL : GOLD);
+      mesh.material.color.set(pianoKeyColor(key, pressed, cueColor, sustained));
     }
     panel.mesh.visible = !desktopScore;
     if (panel.mesh.visible) panel.draw({ ...controls, notation }, hover);
