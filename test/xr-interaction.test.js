@@ -91,15 +91,11 @@ test('obscured XR freezes Flow without scoring an elapsed-time miss or auto-resu
   assert.equal(engine.paused, 7000);
 });
 
-test('XR negotiates optional depth and hand tracking without requiring either', () => {
+test('XR requests optional placement, hands and overlay without environment depth sensing', () => {
   const hud = {};
   const options = xrSessionOptions(hud);
-  assert.ok(options.optionalFeatures.includes('depth-sensing'));
-  assert.ok(options.optionalFeatures.includes('hand-tracking'));
+  assert.deepEqual(options.optionalFeatures, ['anchors', 'local-floor', 'hand-tracking', 'dom-overlay']);
   assert.ok(!options.requiredFeatures?.includes('depth-sensing'));
-  assert.deepEqual(options.depthSensing, {
-    usagePreference: ['gpu-optimized', 'cpu-optimized'],
-    dataFormatPreference: ['luminance-alpha', 'float32'],
-  });
+  assert.ok(!Object.hasOwn(options, 'depthSensing'));
   assert.equal(options.domOverlay.root, hud);
 });
