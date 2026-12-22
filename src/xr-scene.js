@@ -139,8 +139,9 @@ export function createScene(container, hud, anchor, callbacks) {
 
   function drawBars(engine) {
     let count = 0;
+    const hitWindowBeats = engine.mode === 'flow' ? engine.flowHitWindowBeats : 0;
     for (const event of engine.events) {
-      const bounds = fallingBarBounds(event, engine.beat);
+      const bounds = fallingBarBounds(event, engine.beat, hitWindowBeats);
       if (!bounds) continue;
       const { bottom, top } = bounds;
       for (const note of event.notes) {

@@ -55,6 +55,24 @@ test('Flow ready cues match scoring at the inclusive early and late hit-window e
   }
 });
 
+test('an unplayed eighth note in fast Flow retains a visible tail through the late hit window', () => {
+  const piece = { bpm: 170, events: [{ ...first, duration: 0.5 }] };
+  const engine = new PracticeEngine({ piece, mode: 'flow' });
+  const event = engine.target;
+  const countIn = 2 * engine.msPerBeat;
+  engine.start(0);
+  for (const lateMs of [145, 160]) {
+    engine.update(countIn + lateMs);
+    assert.equal(fallingCueNotes(engine).has(64), true);
+    const bounds = fallingBarBounds(event, engine.beat, engine.flowHitWindowBeats);
+    assert.equal(bounds?.bottom, STRIKE_HEIGHT);
+    assert.ok(bounds.top > bounds.bottom);
+  }
+  engine.update(countIn + 161);
+  assert.equal(fallingCueNotes(engine).size, 0);
+  assert.equal(fallingBarBounds(event, engine.beat, engine.flowHitWindowBeats), null);
+});
+
 test('an early Flow hit clears the cue until the next note actually becomes playable', () => {
   const engine = new PracticeEngine({ piece, mode: 'flow' });
   engine.start(0);
