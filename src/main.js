@@ -36,6 +36,12 @@ function playing() {
   return engine.started !== null && engine.paused === null && !engine.done;
 }
 
+function playLabel() {
+  if (engine.done) return 'Play again';
+  if (engine.paused !== null) return 'Resume';
+  return playing() ? 'Pause' : 'Start practice';
+}
+
 function syncOffset() {
   const { x, y, z, yaw } = anchor.offset;
   setText($('offset'), 'Saved offsets (cm): left/right ' + Math.round(x * 100) +
@@ -48,7 +54,19 @@ function renderControls() {
   setText($('stats'), hits + ' hits · ' + misses + ' misses · ' + streak + ' streak · ' +
     (accuracy === null ? '–' : accuracy + '%') + ' accuracy · ' + notesPerMinute +
     ' notes/min' + (engine.done ? ' · Complete' : ''));
-  setText($('play'), engine.done ? 'Play again' : playing() ? 'Pause' : 'Play');
+  const waiting = engine.mode === 'wait';
+  let practiceStatus = waiting ? 'Ready · Play the first note to start.' :
+    'Ready · Select Start practice for a two-beat count-in.';
+  if (engine.done) {
+    practiceStatus = 'Complete · Select Play again for another try.';
+  } else if (engine.paused !== null) {
+    practiceStatus = 'Paused · Select Resume to continue.';
+  } else if (playing()) {
+    practiceStatus = waiting ? 'Practicing · Play the highlighted notes at your own pace.' :
+      engine.beat < 0 ? 'Count-in · Get ready for the first note.' : 'Practicing · Follow the beat.';
+  }
+  setText($('play'), playLabel());
+  setText($('practice-status'), practiceStatus);
   if (immersive) {
     pin.disabled = !anchor.aligning || !anchor.base;
     setText($('xr-status'), anchor.pending ? 'Pinning…' : anchor.aligning ?
@@ -143,7 +161,7 @@ async function initialize() {
         renderControls();
       },
       state: () => ({
-        playing: playing(), done: engine.done, bpm: engine.bpm, notation: notation.value,
+        playLabel: playLabel(), bpm: engine.bpm, notation: notation.value,
         aligning: anchor.aligning, immersive,
         placementStatus: anchor.pending ? 'PINNING…' : anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : '',
       }),
