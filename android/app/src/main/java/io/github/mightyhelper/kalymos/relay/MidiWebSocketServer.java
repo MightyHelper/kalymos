@@ -114,6 +114,7 @@ public final class MidiWebSocketServer {
     }
 
     private void handle(Socket socket) {
+        Client client = null;
         try {
             socket.setTcpNoDelay(true);
             socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
@@ -143,10 +144,11 @@ public final class MidiWebSocketServer {
                     + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();
             socket.setSoTimeout(0);
-            Client client = new Client(socket, out);
+            client = new Client(socket, out);
             client.pending.offer(encodeTextFrame(greeting.get()));
+            Client c = client;
             Thread writer = new Thread(() -> {
-                if (!client.drain()) remove(client);
+                if (!c.drain()) remove(c);
             }, "ws-writer");
             writer.setDaemon(true);
             writer.start();
@@ -156,8 +158,9 @@ public final class MidiWebSocketServer {
         } catch (IOException ignored) {
             // Client went away; cleanup below.
         }
-        for (Client c : clients) {
-            if (c.socket == socket) remove(c);
+        if (client != null) {
+            remove(client);
+            client.close();
         }
         try {
             socket.close();
