@@ -6,17 +6,25 @@ import { createStaffCanvas } from '../src/staff-renderer.js';
 
 function setup(t) {
   const labels = [];
-  const context = new Proxy({ fillText: (text) => labels.push(String(text)) }, {
+  const marks = [];
+  const context = new Proxy({
+    fillText: (text, x, y) => { labels.push(String(text)); marks.push(['text', String(text), x, y]); },
+    fillRect: (x, y, w, h) => marks.push(['rect', x, y, w, h]),
+    arc: (x, y, r) => marks.push(['arc', x, y, r]),
+    stroke() { marks.push(['stroke', this.lineWidth]); },
+  }, {
     get: (target, key) => target[key] ?? (() => {}),
   });
   globalThis.document = { createElement: () => ({ getContext: () => context }) };
   t.after(() => { delete globalThis.document; });
   const staff = createStaffCanvas();
-  return (engine) => {
+  const draw = (engine, now = 0) => {
     labels.length = 0;
-    staff.draw(engine, 0);
+    marks.length = 0;
+    staff.draw(engine, now);
     return labels.find((text) => text.startsWith('Measures') || text === 'Complete');
   };
+  return Object.assign(draw, { labels, marks });
 }
 
 test('Flow shows the next measure a full measure ahead without dropping the current measure', (t) => {
@@ -29,6 +37,67 @@ test('Flow shows the next measure a full measure ahead without dropping the curr
     engine.beat = beat;
     assert.equal(pageLabel(engine), label);
   }
+});
+
+test('the Minuet draws F-sharp on both staves, beams eighth pairs and centers whole-bar rests', (t) => {
+  const draw = setup(t);
+  const engine = new PracticeEngine({ piece: PIECES.minuet });
+  draw(engine);
+  assert.deepEqual(draw.marks.filter(([kind, label]) => kind === 'text' && label === '♯'),
+    [['text', '♯', 105, 97], ['text', '♯', 105, 249]]);
+  assert.equal(draw.marks.filter(([kind, width]) => kind === 'stroke' && width === 4).length, 2);
+  const rests = draw.marks.filter(([kind, , y, w, h]) => kind === 'rect' && y === 241 && w === 18 && h === 5);
+  assert.equal(rests.length, 2);
+  assert.ok(rests[0][1] < 500 && rests[1][1] > 500);
+
+  engine.beat = 6;
+  draw(engine);
+  assert.equal(draw.labels.filter((label) => label === '♯').length, 2);
+});
+
+test('written naturals cancel the key signature until the next bar', (t) => {
+  const draw = setup(t);
+  const engine = new PracticeEngine({ piece: {
+    ...PIECES.minuet,
+    events: [77, 77, 78, 78].map((midi, beat) => ({ beat, duration: 1, notes: [{ midi, hand: 'right' }] })),
+  } });
+  draw(engine);
+  assert.deepEqual(draw.labels.filter((label) => ['♯', '♮'].includes(label)), ['♯', '♯', '♮', '♯']);
+});
+
+test('Ode to Joy renders an augmentation dot for the dotted quarter', (t) => {
+  const draw = setup(t);
+  const engine = new PracticeEngine({ piece: PIECES.ode });
+  engine.beat = 12;
+  draw(engine);
+  assert.equal(draw.marks.filter(([kind, , , r]) => kind === 'arc' && r === 2.3).length, 1);
+});
+
+test('the score names incorrect and correct piano keys and clears stale feedback', (t) => {
+  const draw = setup(t);
+  const engine = new PracticeEngine({ piece: PIECES.scale });
+  engine.noteOn(61, 80, 100);
+  draw(engine, 100);
+  assert.ok(draw.labels.includes('Wrong note · C♯4'));
+  assert.equal(engine.index, 0);
+  engine.noteOn(60, 80, 250);
+  draw(engine, 250);
+  assert.ok(draw.labels.includes('Correct · C4'));
+  assert.equal(engine.index, 1);
+  draw(engine, 1150);
+  assert.ok(!draw.labels.includes('Correct · C4'));
+});
+
+test('Rhythm Flow distinguishes an unscored key press from an expired chord', (t) => {
+  const draw = setup(t);
+  const engine = new PracticeEngine({ piece: PIECES.cadence, mode: 'flow', bpm: 60 });
+  engine.start(0);
+  engine.noteOn(61, 80, 2000);
+  draw(engine, 2000);
+  assert.ok(draw.labels.includes('Not scored · C♯4'));
+  engine.update(2200);
+  draw(engine, 2200);
+  assert.ok(draw.labels.includes('Missed 4 notes'));
 });
 
 test('Wait keeps two-measure pages, and an empty score shows completion', (t) => {

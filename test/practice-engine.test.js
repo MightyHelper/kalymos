@@ -13,6 +13,7 @@ test('wait mode scores a chord one note at a time and requires a fresh press for
   const engine = new PracticeEngine({ piece });
   engine.noteOn(61, 80, 0);
   assert.equal(engine.feedback.type, 'miss');
+  assert.equal(engine.feedback.midi, 61);
   engine.noteOn(60, 80, 200);
   engine.noteOn(60, 80, 201);
   assert.equal(engine.index, 0);
@@ -42,6 +43,8 @@ test('flow counts in, scores timely notes, and expires unplayed notes', () => {
   engine.update(3161);
   assert.equal(engine.stats().misses, 1);
   assert.equal(engine.feedback.type, 'miss');
+  assert.equal(engine.feedback.midi, undefined);
+  assert.equal(engine.feedback.count, 1);
   engine.noteOn(62, 80, 3700);
   engine.noteOn(60, 80, 4110);
   assert.equal(engine.done, true);

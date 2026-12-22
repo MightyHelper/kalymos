@@ -43,3 +43,18 @@ test('unknown difficulty and absent or non-integer seeds are rejected', () => {
   assert.throws(() => generateExercise('beginner'), RangeError);
   assert.throws(() => generateExercise('advanced', 0.2), RangeError);
 });
+
+test('the Minuet has one sharp and Ode phrases end in dotted-quarter, eighth, half', () => {
+  assert.equal(PIECES.minuet.sharps, 1);
+  for (const beat of [12, 28]) {
+    assert.deepEqual(PIECES.ode.events.filter((event) => event.beat >= beat && event.beat < beat + 4)
+      .map((event) => [event.beat - beat, event.duration]), [[0, 1.5], [1.5, 0.5], [2, 2]]);
+  }
+});
+
+test('chromatic exercises spell lowered E and B as flats', () => {
+  const { events } = generateExercise('advanced', 0);
+  for (const [beat, midi, spelling] of [[1, 63, 'b'], [5, 70, 'b'], [13, 63, '#']]) {
+    assert.deepEqual(events.find((event) => event.beat === beat).notes[0], { midi, hand: 'right', spelling });
+  }
+});

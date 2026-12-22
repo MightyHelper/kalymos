@@ -60,6 +60,7 @@ function controlPanel() {
     texture.needsUpdate = true;
   }
   function hit(ray) {
+    if (!mesh.visible) return;
     const uv = ray.intersectObject(mesh, false)[0]?.uv;
     const x = uv?.x * 480;
     const y = (1 - uv?.y) * 430;
@@ -256,8 +257,13 @@ export function createScene(container, hud, anchor, callbacks) {
     callbacks.tick();
     const showStandard = notation !== 'Synthesia';
     const showFalling = notation !== 'Standard';
+    const desktopScore = !session && !showFalling;
+    const scoreScale = desktopScore ? Math.max(1, Math.min(1.9, camera.aspect * 1.1)) : 1;
     musicStand.visible = showStandard;
-    musicStand.position.set(0, showFalling ? 0.64 : 0.31, -0.17);
+    musicStand.scale.setScalar(scoreScale);
+    musicStand.rotation.x = desktopScore ? -0.52 : -0.23;
+    musicStand.position.set(desktopScore ? 0.16 : 0,
+      showFalling ? 0.64 : 0.31 + (scoreScale - 1) * 0.15, -0.17);
     if (showStandard && staff.draw(engine, now)) staffTexture.needsUpdate = true;
     falling.visible = showFalling;
     if (showFalling) drawBars(engine);
@@ -266,7 +272,8 @@ export function createScene(container, hud, anchor, callbacks) {
       const target = showFalling && engine.target?.notes.find((note) => note.midi === key.midi);
       mesh.material.color.set(pressed ? '#71ffb1' : target ? (target.hand === 'left' ? TEAL : GOLD) : key.black ? '#22252d' : '#eeebe3');
     }
-    panel.draw({ ...controls, notation }, hover);
+    panel.mesh.visible = !desktopScore;
+    if (panel.mesh.visible) panel.draw({ ...controls, notation }, hover);
     renderer.render(scene, camera);
   });
 

@@ -85,7 +85,7 @@ export class PracticeEngine {
       .filter((event) => Math.abs(event.beat - this.beat) * this.msPerBeat <= this.hitWindowMs)
       .sort((a, b) => Math.abs(a.beat - this.beat) - Math.abs(b.beat - this.beat))[0];
     if (!target || !target.notes.some((note) => note.midi === midi)) {
-      this.miss(1, nowMs, this.target);
+      this.miss(1, nowMs, this.target, midi);
       return;
     }
     if (target.hit.has(midi)) return;
@@ -100,10 +100,10 @@ export class PracticeEngine {
     this.pressed.delete(midi);
   }
 
-  miss(count, nowMs, event) {
+  miss(count, nowMs, event, midi) {
     this.misses += count;
     this.streak = 0;
-    this.feedback = { type: 'miss', event, at: nowMs };
+    this.feedback = { type: 'miss', event, at: nowMs, count, midi };
   }
 
   advance(nowMs) {
