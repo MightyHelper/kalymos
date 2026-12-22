@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { generateExercise, PIECES, staffNote } from '../src/music.js';
+
+test('staff steps and ledger lines follow each clef and spelling', () => {
+  assert.equal(staffNote(64).step, 0);
+  assert.equal(staffNote(43).step, 0);
+  assert.deepEqual(staffNote(60).ledger, [-2]);
+  assert.deepEqual(staffNote(60, 'bass').ledger, [10]);
+  assert.equal(staffNote(61).accidental, '#');
+  const flat = staffNote(61, 'treble', 'b');
+  assert.equal(flat.accidental, 'b');
+  assert.equal(flat.step, -1);
+  assert.equal(staffNote(62).accidental, 'natural');
+  assert.equal(staffNote(109), null);
+  assert.equal(staffNote(60, 'alto'), null);
+});
+
+test('seeded exercises are reproducible and change with seed and difficulty', () => {
+  const beginner = generateExercise('beginner', 0);
+  assert.deepEqual(beginner, generateExercise('beginner', 0));
+  assert.notDeepEqual(beginner.events, generateExercise('beginner', 1).events);
+  assert.ok(beginner.events.every(({ notes }) => notes.length === 1 && notes[0].hand === 'right' &&
+    [60, 62, 64, 65, 67].includes(notes[0].midi)));
+  const intermediate = generateExercise('intermediate', 42);
+  assert.ok(intermediate.events.some(({ notes }) => notes.some((note) => note.hand === 'left')));
+  assert.ok(intermediate.events.every(({ notes }) => notes.every(({ midi, hand }) =>
+    hand === 'left' ? midi >= 48 && midi <= 60 : midi >= 60 && midi <= 72)));
+  const advanced = generateExercise('advanced', 42);
+  assert.ok(advanced.events.some(({ notes }) => notes.length >= 3));
+  assert.ok(advanced.events.some(({ notes }) => notes.some(({ midi }) => staffNote(midi).accidental !== 'natural')));
+  for (const piece of [beginner, intermediate, advanced, ...Object.values(PIECES)]) {
+    assert.ok(piece.events.length > 0);
+    assert.ok(piece.events.every(({ beat, duration, notes }, i) =>
+      (!i || beat >= piece.events[i - 1].beat + piece.events[i - 1].duration) &&
+      duration > 0 && notes.length > 0 && new Set(notes.map(({ midi }) => midi)).size === notes.length &&
+      notes.every(({ midi }) => midi >= 21 && midi <= 108)));
+  }
+});
+
+test('unknown difficulty and absent or non-integer seeds are rejected', () => {
+  assert.throws(() => generateExercise('toString', 0), RangeError);
+  assert.throws(() => generateExercise('beginner'), RangeError);
+  assert.throws(() => generateExercise('advanced', 0.2), RangeError);
+});

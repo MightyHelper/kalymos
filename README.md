@@ -1,12 +1,18 @@
 # kalymos
 Experimental WebXR sight-reading system for piano, beginning with direct Bluetooth MIDI on Meta Quest.
 
+## XR sight-reading
+
+Open [Kalymos](https://mightyhelper.github.io/kalymos/) in Quest Browser with the MIDI relay running. Choose a piece or generate a new exercise at your difficulty, select Standard, Synthesia, or Both, and choose Wait for notes or Rhythm flow. Use **Enter AR** after setup. The desktop preview also works with typing keys or the **Enable Web MIDI** button.
+
+In AR, aim your hand ray at the panel above and to the right of the keys and pinch **Align / Pin**. Adjust the rail with the alignment buttons or aim at the center of the real keys and pinch to move it there and lock it. **Pin here** locks the current position. Placement is manual; Kalymos does not detect the piano. The panel also lets you play/pause, adjust tempo, and change the notation. Once locked, pinches outside the panel are ignored. If spatial anchors are unavailable, Kalymos fixes the rail in the current XR reference space instead. Alignment offsets are saved, but pin again after entering a new XR session.
+
 ## MIDI tester
 
-A dependency-free Web MIDI diagnostic page (`index.html`, `app.js`, `midi.js` at the repo root), served by GitHub Pages from the `main` branch root at https://mightyhelper.github.io/kalymos/.
+The dependency-free Web MIDI diagnostic page (`tester.html`, `app.js`, `midi.js` at the repo root) remains available at [MIDI tester](https://mightyhelper.github.io/kalymos/tester.html). GitHub Pages serves both pages from the `main` branch root.
 It requests MIDI access, lists inputs (highlighting a Casio WU-BT10 / PX-S), logs note-on/note-off, and walks a pass/fail checklist that names the next fix.
 
-- Run locally: `npm run serve`, then open http://localhost:8000 (localhost counts as a secure context).
+- Run locally: `npm run serve`, then open http://localhost:8000/ for practice or http://localhost:8000/tester.html for diagnostics (localhost counts as a secure context).
 - Test: `npm test` (Node 22, no dependencies).
 - The header shows the latest commit on `main`; Pages publishes it about a minute after the push. Tap "reload fresh" to bypass the page cache (scripts always load fresh).
 
