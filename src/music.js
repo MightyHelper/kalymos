@@ -40,12 +40,12 @@ function melody(notes) {
 
 export const PIECES = {
   scale: { title: 'C Major Scale', bpm: 72, meter: 4, events: melody([60, 62, 64, 65, 67, 69, 71, 72, 71, 69, 67, 65, 64, 62, [60, 2]]) },
-  ode: { title: 'Ode to Joy', bpm: 84, meter: 4, events: melody([64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 64, 62, [62, 2], 64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, 62, 60, [60, 2]]) },
+  ode: { title: 'Ode to Joy', bpm: 84, meter: 4, events: melody([64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, [64, 1.5], [62, 0.5], [62, 2], 64, 64, 65, 67, 67, 65, 64, 62, 60, 60, 62, 64, [62, 1.5], [60, 0.5], [60, 2]]) },
   cadence: { title: 'Two-Hand Cadence', bpm: 64, meter: 4, events: [
     event(0, [60, 64, 67], [48], 2), event(2, [60, 65, 69], [53], 2),
     event(4, [62, 65, 71], [55], 2), event(6, [64, 67, 72], [48], 2),
   ] },
-  minuet: { title: 'Minuet in G (Petzold), opening', bpm: 76, meter: 3, events: melody([
+  minuet: { title: 'Minuet in G (Petzold), opening', bpm: 76, meter: 3, sharps: 1, events: melody([
     74, [67, 0.5], [69, 0.5], [71, 0.5], [72, 0.5], 74, 67, 67,
     76, [72, 0.5], [74, 0.5], [76, 0.5], [78, 0.5], 79, 67, 67,
   ]) },
@@ -66,25 +66,43 @@ export function generateExercise(difficulty, seed) {
     return Math.floor(state / 4294967296 * n);
   };
   const events = [];
+  const meter = 4;
+  const chromaticGroups = new Map();
   let degree = 0;
   for (let beat = 0; beat < 16;) {
     const last = beat === 15;
     const advanced = difficulty === 'advanced';
-    const duration = advanced && (beat % 4 === 2 || beat % 1 === 0.5) ? 0.5 : 1;
-    const bass = left.length && (advanced || beat % 4 === 0) ? [last ? 48 : left[random(left.length)]] : [];
-    const useRight = advanced || !left.length || beat % 4 !== 2;
+    const duration = advanced && (beat % meter === 2 || beat % 1 === 0.5) ? 0.5 : 1;
+    const bass = left.length && (advanced || beat % meter === 0) ? [last ? 48 : left[random(left.length)]] : [];
+    const useRight = advanced || !left.length || beat % meter !== 2;
     const notes = useRight ? [last ? 60 : right[degree]] : [left[random(left.length)]];
-    if (advanced && !last && (beat % 4 === 1 || random(5) === 0)) {
-      notes[0] += [4, 11].includes(notes[0] % 12) ? -1 : 1;
+    let spelling;
+    if (advanced && !last && (beat % meter === 1 || random(5) === 0)) {
+      spelling = [4, 11].includes(notes[0] % 12) ? 'b' : '#';
+      notes[0] += spelling === 'b' ? -1 : 1;
     }
-    if (advanced && beat % 4 === 0) {
+    if (advanced && beat % meter === 0) {
       const third = right[Math.min(right.length - 1, degree + 2)];
       notes.push(third > notes[0] ? third : notes[0] + 4);
     }
     const lower = bass.filter((midi) => !notes.includes(midi));
-    events.push(event(beat, useRight ? notes : [], useRight ? lower : notes, duration));
+    const next = event(beat, useRight ? notes : [], useRight ? lower : notes, duration);
+    if (spelling) {
+      const [midi, upper] = notes;
+      const groupKey = Math.floor(beat / meter) + '/' + midi;
+      const group = chromaticGroups.get(groupKey) ?? { spelling, notes: [] };
+      if (upper !== undefined && staffNote(midi, 'treble', 'b').step === staffNote(upper, 'treble').step) {
+        group.spelling = '#';
+      }
+      group.notes.push(next.notes[0]);
+      chromaticGroups.set(groupKey, group);
+    }
+    events.push(next);
     degree = Math.max(0, Math.min(right.length - 1, degree + random(5) - 2));
     beat += duration;
   }
-  return { title: 'Generated · ' + difficulty, bpm, meter: 4, events };
+  for (const { spelling, notes } of chromaticGroups.values()) {
+    for (const note of notes) note.spelling = spelling;
+  }
+  return { title: 'Generated · ' + difficulty, bpm, meter, events };
 }

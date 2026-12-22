@@ -43,3 +43,42 @@ test('unknown difficulty and absent or non-integer seeds are rejected', () => {
   assert.throws(() => generateExercise('beginner'), RangeError);
   assert.throws(() => generateExercise('advanced', 0.2), RangeError);
 });
+
+test('the Minuet has one sharp and Ode phrases end in dotted-quarter, eighth, half', () => {
+  assert.equal(PIECES.minuet.sharps, 1);
+  for (const beat of [12, 28]) {
+    assert.deepEqual(PIECES.ode.events.filter((event) => event.beat >= beat && event.beat < beat + 4)
+      .map((event) => [event.beat - beat, event.duration]), [[0, 1.5], [1.5, 0.5], [2, 2]]);
+  }
+});
+
+test('chromatic exercises spell lowered E and B as flats', () => {
+  const { events } = generateExercise('advanced', 0);
+  for (const [beat, midi, spelling] of [[1, 63, 'b'], [5, 70, 'b'], [13, 63, '#']]) {
+    assert.deepEqual(events.find((event) => event.beat === beat).notes[0], { midi, hand: 'right', spelling });
+  }
+});
+
+test('generated chromatic chord tones use distinct staff steps without changing their pitches', () => {
+  const { events } = generateExercise('advanced', 13);
+  const right = events.find(({ beat }) => beat === 12).notes.filter(({ hand }) => hand === 'right');
+  assert.deepEqual(right.map(({ midi }) => midi), [75, 76]);
+  const written = right.map(({ midi, spelling }) => staffNote(midi, 'treble', spelling));
+  assert.deepEqual(written.map(({ step, accidental }) => [step, accidental]), [[6, '#'], [7, 'natural']]);
+});
+
+test('a chromatic pitch keeps its spelling within a measure, including a respelled chord tone', () => {
+  for (const [seed, beats, midi] of [[8, [5, 6], 70], [13, [12, 13], 75]]) {
+    const { events } = generateExercise('advanced', seed);
+    const repeated = beats.map((beat) => events.find((event) => event.beat === beat).notes[0]);
+    assert.deepEqual(repeated.map((note) => [note.midi, note.spelling]), [[midi, '#'], [midi, '#']]);
+  }
+});
+
+test('a chord respelling does not change the spelling in another octave of its measure', () => {
+  const { events } = generateExercise('advanced', 8950);
+  const chord = events.find(({ beat }) => beat === 8).notes.filter(({ hand }) => hand === 'right');
+  const lower = events.find(({ beat }) => beat === 11).notes[0];
+  assert.deepEqual(chord.map(({ midi, spelling }) => [midi, spelling]), [[75, '#'], [76, undefined]]);
+  assert.deepEqual([lower.midi, lower.spelling], [63, 'b']);
+});

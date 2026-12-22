@@ -1,6 +1,8 @@
 import * as THREE from 'https://unpkg.com/three@0.179.1/build/three.module.js';
 import { PIANO_KEYS, PIANO_WIDTH, pianoKey } from './piano-layout.js';
-import { createStaffCanvas, positionStaffPlayhead, STAFF_BACKGROUND, STAFF_HEIGHT, STAFF_WIDTH } from './staff-renderer.js';
+import {
+  createStaffCanvas, positionStaffPlayhead, STAFF_BACKGROUND, STAFF_FEEDBACK_HEIGHT, STAFF_HEIGHT, STAFF_WIDTH,
+} from './staff-renderer.js';
 import {
   alignmentTarget, isHandInPlayZone, PANEL_POSITION, panelRows,
   selectIntent, xrSessionOptions,
@@ -71,6 +73,7 @@ function controlPanel() {
     texture.needsUpdate = true;
   }
   function hit(ray) {
+    if (!mesh.visible) return null;
     const hit = ray.intersectObject(mesh, false)[0];
     if (!hit?.uv) return null;
     const x = hit.uv.x * 480;
@@ -127,6 +130,12 @@ export function createScene(container, hud, anchor, callbacks) {
   const musicStand = new THREE.Group();
   const scoreGeometry = new THREE.PlaneGeometry(STAFF_WIDTH, STAFF_HEIGHT);
   const score = new THREE.Mesh(scoreGeometry, new THREE.MeshBasicMaterial({ map: staffTexture, transparent: true }));
+  const feedbackTexture = new THREE.CanvasTexture(staff.feedbackLayer.canvas);
+  feedbackTexture.colorSpace = THREE.SRGBColorSpace;
+  const scoreFeedback = new THREE.Mesh(new THREE.PlaneGeometry(STAFF_WIDTH, STAFF_FEEDBACK_HEIGHT),
+    new THREE.MeshBasicMaterial({ map: feedbackTexture, transparent: true }));
+  scoreFeedback.position.set(0, (STAFF_FEEDBACK_HEIGHT - STAFF_HEIGHT) / 2, 0.001);
+  let feedbackVersion = 0;
   const staffBackground = new THREE.Mesh(scoreGeometry, new THREE.MeshBasicMaterial({ color: STAFF_BACKGROUND }));
   staffBackground.position.z = -0.002;
   const cursorGeometry = new THREE.PlaneGeometry();
@@ -134,7 +143,7 @@ export function createScene(container, hud, anchor, callbacks) {
   highlight.position.z = -0.001;
   const cursorLine = new THREE.Mesh(cursorGeometry, new THREE.MeshBasicMaterial({ color: '#b4893f' }));
   cursorLine.position.z = -0.0005;
-  musicStand.add(staffBackground, highlight, cursorLine, score);
+  musicStand.add(staffBackground, highlight, cursorLine, score, scoreFeedback);
   musicStand.rotation.x = -0.23;
   root.add(musicStand);
   const panel = controlPanel();
@@ -366,11 +375,21 @@ export function createScene(container, hud, anchor, callbacks) {
     const { notation, ...controls } = callbacks.state();
     const showStandard = notation !== 'Synthesia';
     const showFalling = notation !== 'Standard';
+    const desktopScore = !session && !showFalling;
+    const scoreScale = desktopScore ? Math.max(1, Math.min(1.9, camera.aspect * 1.1)) : 1;
     musicStand.visible = showStandard;
-    musicStand.position.set(0, showFalling ? 0.64 : 0.31, -0.17);
+    musicStand.scale.setScalar(scoreScale);
+    musicStand.rotation.x = desktopScore ? -0.52 : -0.23;
+    musicStand.position.set(desktopScore ? 0.16 : 0,
+      showFalling ? 0.64 : 0.31 + (scoreScale - 1) * 0.15, -0.17);
     if (showStandard) {
       if (staff.draw(engine, now)) staffTexture.needsUpdate = true;
       positionStaffPlayhead(staff.playhead, highlight, cursorLine);
+      scoreFeedback.visible = staff.feedbackLayer.visible;
+      if (staff.feedbackLayer.version !== feedbackVersion) {
+        feedbackVersion = staff.feedbackLayer.version;
+        feedbackTexture.needsUpdate = true;
+      }
     }
     falling.visible = showFalling;
     if (showFalling) drawBars(engine);
@@ -379,7 +398,8 @@ export function createScene(container, hud, anchor, callbacks) {
       const target = showFalling && engine.target?.notes.find((note) => note.midi === key.midi);
       mesh.material.color.set(pressed ? '#71ffb1' : target ? (target.hand === 'left' ? TEAL : GOLD) : key.black ? '#22252d' : '#eeebe3');
     }
-    panel.draw({ ...controls, notation }, hover);
+    panel.mesh.visible = !desktopScore;
+    if (panel.mesh.visible) panel.draw({ ...controls, notation }, hover);
     renderer.render(scene, camera);
   });
 
