@@ -174,7 +174,7 @@ public final class MidiWebSocketServer {
             byte[] mask = new byte[4];
             boolean masked = (b1 & 0x80) != 0;
             if (masked) readFully(in, mask);
-            if (len > 1 << 20) return;
+            if (len < 0 || len > 1 << 20) return;
             byte[] payload = new byte[(int) len];
             readFully(in, payload);
             if (masked) for (int i = 0; i < payload.length; i++) payload[i] ^= mask[i & 3];
