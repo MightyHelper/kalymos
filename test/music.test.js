@@ -58,3 +58,11 @@ test('chromatic exercises spell lowered E and B as flats', () => {
     assert.deepEqual(events.find((event) => event.beat === beat).notes[0], { midi, hand: 'right', spelling });
   }
 });
+
+test('generated chromatic chord tones use distinct staff steps without changing their pitches', () => {
+  const { events } = generateExercise('advanced', 13);
+  const right = events.find(({ beat }) => beat === 12).notes.filter(({ hand }) => hand === 'right');
+  assert.deepEqual(right.map(({ midi }) => midi), [75, 76]);
+  const written = right.map(({ midi, spelling }) => staffNote(midi, 'treble', spelling));
+  assert.deepEqual(written.map(({ step, accidental }) => [step, accidental]), [[6, '#'], [7, 'natural']]);
+});

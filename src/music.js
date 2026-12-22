@@ -81,7 +81,11 @@ export function generateExercise(difficulty, seed) {
     }
     if (advanced && beat % 4 === 0) {
       const third = right[Math.min(right.length - 1, degree + 2)];
-      notes.push(third > notes[0] ? third : notes[0] + 4);
+      const upper = third > notes[0] ? third : notes[0] + 4;
+      if (spelling === 'b' && staffNote(notes[0], 'treble', 'b').step === staffNote(upper, 'treble').step) {
+        spelling = '#';
+      }
+      notes.push(upper);
     }
     const lower = bass.filter((midi) => !notes.includes(midi));
     const next = event(beat, useRight ? notes : [], useRight ? lower : notes, duration);
