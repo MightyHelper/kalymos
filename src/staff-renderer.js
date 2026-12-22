@@ -17,7 +17,7 @@ function feedbackLabel({ type, event, midi, count }, mode) {
   const note = event?.notes.find((note) => note.midi === midi);
   const { letter, accidental } = staffNote(midi, undefined, note?.spelling);
   const name = 'CDEFGAB'[letter] + (accidental === 'natural' ? '' : ACCIDENTALS[accidental]) + (Math.floor(midi / 12) - 1);
-  return (type === 'hit' ? 'Correct' : mode === 'wait' ? 'Wrong note' : 'Not scored') + ' · ' + name;
+  return (type === 'hit' ? 'Correct' : mode === 'wait' ? 'Wrong note' : 'Extra note') + ' · ' + name;
 }
 
 function line(ctx, x1, y1, x2, y2) {

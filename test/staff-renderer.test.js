@@ -108,13 +108,14 @@ test('the score names incorrect and correct piano keys and clears stale feedback
   assert.ok(!draw.labels.includes('Correct · C4'));
 });
 
-test('Rhythm Flow distinguishes an unscored key press from an expired chord', (t) => {
+test('Rhythm Flow distinguishes an extra key press from an expired chord', (t) => {
   const draw = setup(t);
   const engine = new PracticeEngine({ piece: PIECES.cadence, mode: 'flow', bpm: 60 });
   engine.start(0);
   engine.noteOn(61, 80, 2000);
   draw(engine, 2000);
-  assert.ok(draw.labels.includes('Not scored · C♯4'));
+  assert.ok(draw.labels.includes('Extra note · C♯4'));
+  assert.equal(engine.stats().misses, 1);
   engine.update(2200);
   draw(engine, 2200);
   assert.ok(draw.labels.includes('Missed 4 notes'));
