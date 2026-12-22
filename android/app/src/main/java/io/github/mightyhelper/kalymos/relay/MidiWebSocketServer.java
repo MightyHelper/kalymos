@@ -134,6 +134,13 @@ public final class MidiWebSocketServer {
                 socket.close();
                 return;
             }
+            if (!isAllowedOrigin(header(request, "origin"))) {
+                out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        .getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                socket.close();
+                return;
+            }
             out.write(("HTTP/1.1 101 Switching Protocols\r\n"
                     + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
                     + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
@@ -226,6 +233,13 @@ public final class MidiWebSocketServer {
             }
         }
         return null;
+    }
+
+    /** Browsers always send Origin: only the Kalymos page and local pages (monitor, dev server) may subscribe. */
+    static boolean isAllowedOrigin(String origin) {
+        if (origin == null) return true;
+        if (origin.equals("https://mightyhelper.github.io")) return true;
+        return origin.matches("https?://(localhost|127\\.0\\.0\\.1|\\[::1\\])(:\\d+)?");
     }
 
     static String acceptKey(String key) {

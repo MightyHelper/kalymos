@@ -1,6 +1,7 @@
 package io.github.mightyhelper.kalymos.relay;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -28,6 +29,19 @@ public class MidiWebSocketServerTest {
         assertEquals(126, medium[1]);
         assertEquals(300, ((medium[2] & 0xff) << 8) | (medium[3] & 0xff));
         assertEquals(304, medium.length);
+    }
+
+    @Test
+    public void allowsOnlyKalymosAndLocalOrigins() {
+        assertTrue(MidiWebSocketServer.isAllowedOrigin(null));
+        assertTrue(MidiWebSocketServer.isAllowedOrigin("https://mightyhelper.github.io"));
+        assertTrue(MidiWebSocketServer.isAllowedOrigin("http://localhost:8765"));
+        assertTrue(MidiWebSocketServer.isAllowedOrigin("http://127.0.0.1:8000"));
+        assertTrue(MidiWebSocketServer.isAllowedOrigin("http://[::1]:8765"));
+        assertFalse(MidiWebSocketServer.isAllowedOrigin("https://evil.example"));
+        assertFalse(MidiWebSocketServer.isAllowedOrigin("https://mightyhelper.github.io.evil.example"));
+        assertFalse(MidiWebSocketServer.isAllowedOrigin("http://localhost.evil.example"));
+        assertFalse(MidiWebSocketServer.isAllowedOrigin("null"));
     }
 
     @Test
