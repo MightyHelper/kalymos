@@ -31,6 +31,8 @@ export class PracticeSession {
       }
     }
     this.loadAttempt();
+    this.checkpoint();
+    this.lastSaved = this.serialize();
   }
 
   get pieceKey() {
@@ -95,10 +97,17 @@ export class PracticeSession {
     this.attempts[this.attemptKey] = this.engine.snapshot();
   }
 
+  serialize() {
+    return JSON.stringify({ settings: this.settings, tempos: this.tempos, attempts: this.attempts });
+  }
+
   save() {
     this.checkpoint();
     try {
-      this.storage?.setItem(KEY, JSON.stringify({ settings: this.settings, tempos: this.tempos, attempts: this.attempts }));
+      const next = this.serialize();
+      if (next === this.lastSaved) return;
+      this.storage?.setItem(KEY, next);
+      this.lastSaved = next;
     } catch { /* Keep this page's progress in memory. */ }
   }
 }

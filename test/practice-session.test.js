@@ -109,3 +109,21 @@ test('missing, denied, malformed and invalid storage leave practice functional',
     assert.equal(practice.engine.hits, 1);
   }
 });
+
+test('saving on pagehide does not overwrite a newer tab unless this tab changed', () => {
+  for (const hasSavedAttempt of [false, true]) {
+    const storage = memory();
+    if (hasSavedAttempt) new PracticeSession(storage, 42).setTempo(90, 0);
+    const idle = new PracticeSession(storage);
+    const active = new PracticeSession(storage);
+    active.engine.noteOn(60, 80, 10);
+    active.save();
+    idle.save();
+    assert.equal(new PracticeSession(storage).engine.hits, 1);
+
+    active.engine.noteOff(60);
+    active.engine.noteOn(62, 80, 20);
+    active.save();
+    assert.equal(new PracticeSession(storage).engine.hits, 2);
+  }
+});
