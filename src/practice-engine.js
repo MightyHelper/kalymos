@@ -39,9 +39,9 @@ export class PracticeEngine {
     this.lastUpdate = nowMs;
   }
 
-  pause(nowMs) {
+  pause(nowMs, { advance = true } = {}) {
     if (this.started === null || this.paused !== null || this.done) return;
-    this.update(nowMs);
+    if (advance) this.update(nowMs);
     if (!this.done) this.paused = nowMs;
   }
 

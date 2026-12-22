@@ -55,7 +55,7 @@ summary { padding-block: 11px; color: var(--gold); }
 #scene canvas { display: block; }
 .hint { padding: 0 14px 14px; }
 kbd { color: var(--text); }
-.hud:dom-overlay { background: transparent; border: 0; padding: 0; pointer-events: none; }
-.hud:dom-overlay > * { width: fit-content; background: var(--panel); pointer-events: auto; padding: 5px 9px; }
-.hud:dom-overlay .toolbar > label { flex: auto; }
-.hud:dom-overlay details { max-width: min(95vw, 700px); }
+.hud:xr-overlay { background: transparent; border: 0; padding: 0; pointer-events: none; }
+.hud:xr-overlay > * { width: fit-content; background: var(--panel); pointer-events: auto; padding: 5px 9px; }
+.hud:xr-overlay .toolbar > label { flex: auto; }
+.hud:xr-overlay details { max-width: min(95vw, 700px); }

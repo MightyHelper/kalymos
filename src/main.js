@@ -52,7 +52,7 @@ function renderControls() {
   if (immersive) {
     pin.disabled = !anchor.aligning || !anchor.base;
     setText($('xr-status'), anchor.pending ? 'Pinning…' : anchor.aligning ?
-      'Aim at the keyboard center and pinch, or pin the current position.' :
+      'Lift your hand clear of the keys, aim at their center and pinch to preview. Then select Lock & pin.' :
       anchor.status || 'Select Align / Pin on the panel to place the keyboard.');
   }
 }
@@ -72,6 +72,11 @@ function choosePiece() {
   renderControls();
 }
 
+function changeMode() {
+  engine.reset({ mode: mode.value });
+  renderControls();
+}
+
 function syncAlign() {
   align.setAttribute('aria-pressed', String(immersive ? anchor.aligning : alignOnEntry));
   pin.hidden = !immersive;
@@ -83,15 +88,26 @@ function action(name) {
     if (engine.done) engine.reset();
     if (playing()) engine.pause(now);
     else engine.start(now);
+  } else if (name === 'restart') {
+    engine.reset();
+  } else if (name === 'piece') {
+    pieceSelect.selectedIndex = (pieceSelect.selectedIndex + 1) % pieceSelect.options.length;
+    choosePiece();
+  } else if (name === 'mode') {
+    mode.value = mode.value === 'wait' ? 'flow' : 'wait';
+    changeMode();
+  } else if (name === 'exit') {
+    scene.exit();
   } else if (name === 'slower' || name === 'faster') {
     changeTempo(engine.bpm + (name === 'slower' ? -5 : 5));
   } else if (name === 'notation') {
     notation.selectedIndex = (notation.selectedIndex + 1) % notation.options.length;
   } else if (name === 'align') {
-    if (immersive) anchor.setAligning(!anchor.aligning);
+    if (immersive && anchor.aligning) scene.pin();
+    else if (immersive) anchor.setAligning(true);
     else alignOnEntry = !alignOnEntry;
     syncAlign();
-  } else if (name === 'pin' && immersive) {
+  } else if (name === 'lock' && immersive) {
     scene.pin();
   } else if (Object.hasOwn(placementActions, name) && anchor.aligning) {
     anchor.nudge(...placementActions[name]);
@@ -105,12 +121,12 @@ pieceSelect.add(new Option('Generate a new exercise', 'generated'));
 pieceSelect.addEventListener('change', choosePiece);
 difficulty.addEventListener('change', choosePiece);
 $('generate').addEventListener('click', () => { seed = (seed + 1) >>> 0; choosePiece(); });
-mode.addEventListener('change', () => { engine.reset({ mode: mode.value }); renderControls(); });
+mode.addEventListener('change', changeMode);
 bpm.addEventListener('input', () => changeTempo(Number(bpm.value)));
 $('play').addEventListener('click', () => action('play'));
-$('restart').addEventListener('click', () => { engine.reset(); renderControls(); });
+$('restart').addEventListener('click', () => action('restart'));
 align.addEventListener('click', () => action('align'));
-pin.addEventListener('click', () => action('pin'));
+pin.addEventListener('click', () => action('lock'));
 for (const button of hud.querySelectorAll('[data-axis]')) {
   button.addEventListener('click', () => {
     if (immersive && !anchor.aligning) return;
@@ -144,6 +160,7 @@ async function initialize() {
       },
       state: () => ({
         playing: playing(), done: engine.done, bpm: engine.bpm, notation: notation.value,
+        mode: engine.mode, title: engine.piece.title,
         aligning: anchor.aligning, immersive,
         placementStatus: anchor.pending ? 'PINNING…' : anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : '',
       }),

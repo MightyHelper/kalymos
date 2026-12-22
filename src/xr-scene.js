@@ -1,18 +1,16 @@
-import * as THREE from 'https://unpkg.com/three@0.170.0/build/three.module.js';
+import * as THREE from 'https://unpkg.com/three@0.179.1/build/three.module.js';
 import { PIANO_KEYS, PIANO_WIDTH, pianoKey } from './piano-layout.js';
 import { createStaffCanvas } from './staff-renderer.js';
+import {
+  alignmentTarget, isHandInPlayZone, PANEL_POSITION, panelRows, pauseObscuredFlow,
+  selectIntent, xrSessionOptions,
+} from './xr-interaction.js';
 
 const BG = '#0e0f12';
 const GOLD = '#e6be72';
 const TEAL = '#53d8c4';
 const LOOKAHEAD = 5;
 const METERS_PER_BEAT = 0.083;
-const PANEL_ROWS = [
-  ['play'], ['slower', 'faster'], ['notation'], ['align'],
-];
-const ALIGN_ROWS = [
-  ['left', 'right'], ['up', 'down'], ['away', 'closer'], ['turn-left', 'turn-right'], ['align', 'pin'],
-];
 
 function controlPanel() {
   const canvas = document.createElement('canvas');
@@ -22,23 +20,35 @@ function controlPanel() {
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.287), new THREE.MeshBasicMaterial({ map: texture }));
-  mesh.position.set(0.82, 0.43, -0.17);
-  mesh.rotation.set(-0.09, -0.3, 0);
+  function place(immersive) {
+    if (immersive) {
+      mesh.position.copy(PANEL_POSITION);
+      mesh.rotation.set(0.38, -0.2, 0);
+      mesh.scale.setScalar(1.48);
+    } else {
+      mesh.position.set(0.82, 0.43, -0.17);
+      mesh.rotation.set(-0.09, -0.3, 0);
+      mesh.scale.setScalar(1);
+    }
+  }
+  place(false);
   let boxes = [];
   let last;
-  function draw({ playing, done, bpm, notation, aligning, immersive, placementStatus }, hover) {
+  function draw({ playing, done, bpm, notation, mode, title, aligning, immersive, placementStatus }, hover) {
     const header = aligning && immersive ? 'AIM AT KEY CENTER + PINCH' :
       (placementStatus || (immersive ? 'XR CONTROLS' : 'PRACTICE')) + '  ·  ' + bpm + ' BPM';
     const labels = {
       play: done ? 'Restart' : playing ? 'Pause' : 'Play', slower: '− Tempo', faster: '+ Tempo',
-      notation: 'Notation: ' + notation, align: immersive ? (aligning ? 'Lock' : 'Align / Pin') : 'Align in AR',
+      notation: immersive ? notation : 'Notation: ' + notation,
+      mode: mode === 'wait' ? 'Wait mode' : 'Rhythm flow', piece: 'Piece: ' + title,
+      align: immersive ? 'Align / Pin' : 'Align in AR', lock: 'Lock & pin', restart: 'Restart', exit: 'Exit AR',
       left: '← Left', right: 'Right →', up: '↑ Up', down: 'Down ↓', away: 'Away', closer: 'Closer',
-      'turn-left': '↶ Turn', 'turn-right': 'Turn ↷', pin: 'Pin here',
+      'turn-left': '↶ Turn', 'turn-right': 'Turn ↷',
     };
     const signature = JSON.stringify([header, labels, hover]);
     if (signature === last) return;
     last = signature;
-    const rows = aligning && immersive ? ALIGN_ROWS : PANEL_ROWS;
+    const rows = panelRows(immersive, aligning);
     const rowHeight = 350 / rows.length;
     boxes = rows.flatMap((row, i) => row.map((action, j) => ({
       action, x: 20 + j * 226, y: 62 + i * rowHeight, w: row.length === 1 ? 440 : 214, h: rowHeight - 12,
@@ -55,17 +65,19 @@ function controlPanel() {
       ctx.fillRect(x, y, w, h);
       ctx.fillStyle = action === 'align' && !immersive ? '#a2a2a5' : '#f5efe4';
       ctx.font = '600 30px system-ui';
-      ctx.fillText(labels[action], x + w / 2, y + h / 2 + 10);
+      ctx.fillText(labels[action], x + w / 2, y + h / 2 + 10, w - 14);
     }
     texture.needsUpdate = true;
   }
   function hit(ray) {
-    const uv = ray.intersectObject(mesh, false)[0]?.uv;
-    const x = uv?.x * 480;
-    const y = (1 - uv?.y) * 430;
-    return boxes.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)?.action;
+    const hit = ray.intersectObject(mesh, false)[0];
+    if (!hit?.uv) return null;
+    const x = hit.uv.x * 480;
+    const y = (1 - hit.uv.y) * 430;
+    const action = boxes.find((box) => x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h)?.action;
+    return { point: hit.point, action };
   }
-  return { mesh, draw, hit };
+  return { mesh, place, draw, hit };
 }
 
 export function createScene(container, hud, anchor, callbacks) {
@@ -125,12 +137,25 @@ export function createScene(container, hud, anchor, callbacks) {
   const bars = [];
   const ray = new THREE.Raycaster(undefined, undefined, 0, 6);
   const viewerDirection = new THREE.Vector3();
-  const away = new THREE.Vector3();
+  const viewerPosition = new THREE.Vector3();
   const pointer = new THREE.Vector2();
   const rotation = new THREE.Quaternion();
-  const wristPosition = new THREE.Vector3();
+  const jointPosition = new THREE.Vector3();
+  const up = new THREE.Vector3(0, 1, 0);
+  const aimDirection = new THREE.Vector3();
+  const aimEnd = new THREE.Vector3();
+  const aimBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.0016, 0.0016, 1, 8),
+    new THREE.MeshBasicMaterial({ color: TEAL, depthWrite: false }));
+  const reticle = new THREE.Mesh(new THREE.RingGeometry(0.009, 0.013, 32),
+    new THREE.MeshBasicMaterial({ color: TEAL, side: THREE.DoubleSide, depthTest: false, depthWrite: false }));
+  reticle.renderOrder = 10;
+  aimBeam.visible = reticle.visible = false;
+  scene.add(aimBeam, reticle);
+  const handDepth = [];
+  const jointGeometry = new THREE.SphereGeometry(1, 10, 6);
+  const jointMaterial = new THREE.MeshBasicMaterial({ colorWrite: false });
   let session;
-  let requestedPin;
+  let requestedPin = false;
   let hover;
 
   function drawBars(engine) {
@@ -169,34 +194,90 @@ export function createScene(container, hud, anchor, callbacks) {
     return true;
   }
 
-  function overKeys(frame, source, space) {
-    const wrist = source.hand?.get('wrist');
-    const pose = wrist ? frame.getJointPose(wrist, space) : null;
-    const point = pose?.transform.position ?? ray.ray.origin;
-    wristPosition.copy(point);
-    root.worldToLocal(wristPosition);
-    return Math.abs(wristPosition.x) < PIANO_WIDTH / 2 + 0.1 &&
-      Math.abs(wristPosition.y) < 0.15 && wristPosition.z > -0.14 && wristPosition.z < 0.24;
+  function blockedHand(frame, source, space) {
+    const hand = source.hand ?? (source.targetRayMode === 'transient-pointer' && source.handedness !== 'none' ?
+      Array.from(frame.session.inputSources).find((input) => input.handedness === source.handedness && input.hand)?.hand : null);
+    if (!hand) return source.targetRayMode !== 'tracked-pointer' || isHandInPlayZone(root.worldToLocal(jointPosition.copy(ray.ray.origin)));
+    const wrist = hand.get('wrist');
+    const wristPose = wrist && frame.getJointPose?.(wrist, space);
+    if (!wristPose) return true;
+    for (const pose of [wristPose, ...['index-finger-tip', 'thumb-tip'].map((joint) => {
+      const jointSpace = hand.get(joint);
+      return jointSpace && frame.getJointPose?.(jointSpace, space);
+    })]) {
+      if (pose && isHandInPlayZone(root.worldToLocal(jointPosition.copy(pose.transform.position)))) return true;
+    }
+    return false;
+  }
+
+  function currentAlignmentTarget() {
+    return anchor.aligning && !requestedPin ?
+      alignmentTarget(ray.ray.origin, ray.ray.direction, anchor.placement.y, viewerPosition) : null;
+  }
+
+  function drawHandDepth(frame, space) {
+    let count = 0;
+    if (space) {
+      for (const source of frame.session.inputSources) {
+        if (!source.hand) continue;
+        for (const joint of source.hand.values()) {
+          const pose = frame.getJointPose?.(joint, space);
+          if (!pose || !(pose.radius > 0)) continue;
+          let mesh = handDepth[count++];
+          if (!mesh) {
+            mesh = new THREE.Mesh(jointGeometry, jointMaterial);
+            mesh.renderOrder = -10;
+            handDepth.push(mesh);
+            scene.add(mesh);
+          }
+          mesh.position.copy(pose.transform.position);
+          mesh.scale.setScalar(pose.radius * 1.2);
+          mesh.visible = true;
+        }
+      }
+    }
+    for (let i = count; i < handDepth.length; i++) handDepth[i].visible = false;
+  }
+
+  function drawAim(frame, space) {
+    aimBeam.visible = reticle.visible = false;
+    if (!space || !root.visible || session.visibilityState !== 'visible') return;
+    let aim;
+    for (const source of frame.session.inputSources) {
+      if (!inputRay(frame, source, space) || blockedHand(frame, source, space)) continue;
+      const hit = panel.hit(ray);
+      const point = hit?.point ?? currentAlignmentTarget();
+      const priority = hit?.action ? 2 : point ? 1 : 0;
+      if (!aim || priority > aim.priority) {
+        aim = { origin: ray.ray.origin.clone(), direction: ray.ray.direction.clone(), point, hit, priority };
+      }
+      if (priority === 2) break;
+    }
+    if (!aim) return;
+    hover = aim.hit?.action;
+    if (aim.point) aimEnd.copy(aim.point);
+    else aimEnd.copy(aim.origin).addScaledVector(aim.direction, 1.2);
+    aimDirection.subVectors(aimEnd, aim.origin);
+    aimBeam.scale.y = aimDirection.length();
+    aimBeam.quaternion.setFromUnitVectors(up, aimDirection.normalize());
+    aimBeam.position.copy(aim.origin).lerp(aimEnd, 0.5);
+    aimBeam.visible = true;
+    if (!aim.point) return;
+    reticle.position.copy(aimEnd).addScaledVector(aim.direction, -0.003);
+    if (aim.hit) panel.mesh.getWorldQuaternion(reticle.quaternion);
+    else reticle.rotation.set(-Math.PI / 2, 0, 0);
+    reticle.material.color.set(hover ? GOLD : TEAL);
+    reticle.visible = true;
   }
 
   function select(event) {
     const space = renderer.xr.getReferenceSpace();
-    if (!space || !anchor.base || !inputRay(event.frame, event.inputSource, space)) return;
-    const action = panel.hit(ray);
-    if (action) {
-      if (!overKeys(event.frame, event.inputSource, space)) callbacks.action(action);
-      return;
-    }
-    if (!anchor.aligning || requestedPin || ray.ray.direction.y > -0.08) return;
-    const y = anchor.placement.y;
-    const distance = (y - ray.ray.origin.y) / ray.ray.direction.y;
-    if (distance < 0.1 || distance > 3) return;
-    ray.ray.at(distance, away);
-    requestedPin = {
-      ...anchor.base,
-      x: away.x - (anchor.placement.x - anchor.base.x),
-      z: away.z - (anchor.placement.z - anchor.base.z),
-    };
+    if (!space || session.visibilityState !== 'visible' || !anchor.base || !inputRay(event.frame, event.inputSource, space)) return;
+    const blocked = blockedHand(event.frame, event.inputSource, space);
+    if (blocked) return;
+    const intent = selectIntent({ panel: panel.hit(ray), target: currentAlignmentTarget() });
+    if (intent?.action) callbacks.action(intent.action);
+    else if (intent?.target) anchor.previewPlacement(intent.target);
   }
 
   function mouseAction(event) {
@@ -204,7 +285,7 @@ export function createScene(container, hud, anchor, callbacks) {
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.set(2 * (event.clientX - rect.left) / rect.width - 1, 1 - 2 * (event.clientY - rect.top) / rect.height);
     ray.setFromCamera(pointer, camera);
-    hover = panel.hit(ray);
+    hover = panel.hit(ray)?.action;
     renderer.domElement.style.cursor = hover ? 'pointer' : '';
     if (hover && event.type === 'click') callbacks.action(hover);
   }
@@ -219,6 +300,7 @@ export function createScene(container, hud, anchor, callbacks) {
     if (frame) {
       const space = renderer.xr.getReferenceSpace();
       const viewer = space && frame.getViewerPose(space);
+      if (viewer) viewerPosition.copy(viewer.transform.position);
       if (viewer && !anchor.base) {
         const { position, orientation } = viewer.transform;
         rotation.copy(orientation);
@@ -233,8 +315,8 @@ export function createScene(container, hud, anchor, callbacks) {
       }
       if (space && anchor.base) {
         if (requestedPin) {
-          anchor.pin(frame, space, requestedPin);
-          requestedPin = null;
+          anchor.pin(frame, space);
+          requestedPin = false;
         }
         const pose = anchor.update(frame, space);
         root.position.set(pose.x, pose.y, pose.z);
@@ -243,13 +325,8 @@ export function createScene(container, hud, anchor, callbacks) {
       }
       root.visible = Boolean(anchor.base);
       hover = undefined;
-      if (space && root.visible) {
-        for (const source of frame.session.inputSources) {
-          if (!inputRay(frame, source, space) || overKeys(frame, source, space)) continue;
-          hover = panel.hit(ray);
-          if (hover) break;
-        }
-      }
+      drawHandDepth(frame, space);
+      drawAim(frame, space);
     }
 
     engine.update(now);
@@ -272,15 +349,20 @@ export function createScene(container, hud, anchor, callbacks) {
 
   return {
     async enter(aligning) {
-      session = await navigator.xr.requestSession('immersive-ar', {
-        optionalFeatures: ['anchors', 'local-floor', 'hand-tracking', 'dom-overlay'],
-        domOverlay: { root: hud },
-      });
+      session = await navigator.xr.requestSession('immersive-ar', xrSessionOptions(hud));
+      const activeSession = session;
+      const onVisibility = () => pauseObscuredFlow(activeSession.visibilityState, callbacks.engine(), performance.now());
+      session.addEventListener('visibilitychange', onVisibility);
       session.addEventListener('select', select);
       session.addEventListener('end', () => {
+        activeSession.removeEventListener('visibilitychange', onVisibility);
+        activeSession.removeEventListener('select', select);
         session = null;
         hover = undefined;
-        requestedPin = null;
+        requestedPin = false;
+        panel.place(false);
+        aimBeam.visible = reticle.visible = false;
+        for (const mesh of handDepth) mesh.visible = false;
         anchor.reset();
         root.position.set(0, 0, 0);
         root.rotation.y = 0;
@@ -292,13 +374,15 @@ export function createScene(container, hud, anchor, callbacks) {
       anchor.setAligning(aligning);
       try {
         await renderer.xr.setSession(session);
+        panel.place(true);
         renderer.setClearAlpha(0);
+        onVisibility();
       } catch (error) {
         await session?.end();
         throw error;
       }
     },
     exit: () => session?.end(),
-    pin: () => { if (anchor.aligning && anchor.base) requestedPin = { ...anchor.base }; },
+    pin: () => { if (anchor.aligning && anchor.base) requestedPin = true; },
   };
 }
