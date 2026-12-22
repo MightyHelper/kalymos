@@ -98,7 +98,7 @@ test('XR negotiates optional depth and hand tracking without requiring either', 
   assert.ok(options.optionalFeatures.includes('hand-tracking'));
   assert.ok(!options.requiredFeatures?.includes('depth-sensing'));
   assert.deepEqual(options.depthSensing, {
-    usagePreference: ['cpu-optimized', 'gpu-optimized'],
+    usagePreference: ['gpu-optimized', 'cpu-optimized'],
     dataFormatPreference: ['luminance-alpha', 'float32'],
   });
   assert.equal(options.domOverlay.root, hud);

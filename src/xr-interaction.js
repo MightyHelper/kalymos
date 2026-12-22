@@ -37,7 +37,7 @@ export function xrSessionOptions(hud) {
     optionalFeatures: ['anchors', 'local-floor', 'hand-tracking', 'dom-overlay', 'depth-sensing'],
     domOverlay: { root: hud },
     depthSensing: {
-      usagePreference: ['cpu-optimized', 'gpu-optimized'],
+      usagePreference: ['gpu-optimized', 'cpu-optimized'],
       dataFormatPreference: ['luminance-alpha', 'float32'],
     },
   };
