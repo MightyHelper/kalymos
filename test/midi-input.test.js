@@ -232,7 +232,7 @@ test('only the last sustaining MIDI source to lift or disconnect clears the aggr
   assert.deepEqual(pedals, [true, false]);
 });
 
-test('practice freezes Flow on relay loss and resumes from the same place only after Play', async (t) => {
+test('practice freezes Flow on relay loss and continues from the same place only after Resume', async (t) => {
   class Element {
     listeners = new Map();
     add() {}
@@ -276,14 +276,14 @@ test('practice freezes Flow on relay loss and resumes from the same place only a
   assert.match(element('stats').textContent, /^1 hits · 0 misses/);
   assert.equal(element('play').textContent, 'Pause');
   socket.send({ type: 'status', state: 'disconnected' });
-  assert.equal(element('play').textContent, 'Play');
+  assert.equal(element('play').textContent, 'Resume');
 
   now = 6000;
   socket.send({ type: 'status', state: 'streaming' });
   socket.send({ type: 'midi', data: [144, 62, 100] });
   socket.send({ type: 'midi', data: [128, 62, 0] });
   assert.match(element('stats').textContent, /^1 hits · 0 misses/);
-  assert.equal(element('play').textContent, 'Play');
+  assert.equal(element('play').textContent, 'Resume');
   element('play').fire('click');
   now += 833;
   socket.send({ type: 'midi', data: [144, 62, 100] });

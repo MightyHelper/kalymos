@@ -75,6 +75,48 @@ public class MidiWebSocketServerTest {
     }
 
     @Test
+    public void dropsStalledClientWithoutDelayingOthers() throws Exception {
+        MidiWebSocketServer server = new MidiWebSocketServer(0, () -> "{}", n -> {});
+        server.start();
+        try (Socket stalled = connect(server); Socket healthy = connect(server)) {
+            CountDownLatch gotLast = new CountDownLatch(1);
+            Thread reader = new Thread(() -> {
+                try {
+                    InputStream in = healthy.getInputStream();
+                    while (!readText(in).equals("last")) { }
+                    gotLast.countDown();
+                } catch (Exception ignored) {
+                }
+            });
+            reader.start();
+            long deadline = System.currentTimeMillis() + 5000;
+            while (server.clientCount() < 2 && System.currentTimeMillis() < deadline) Thread.sleep(10);
+            String filler = "x".repeat(4000);
+            for (int i = 0; i < MidiWebSocketServer.MAX_PENDING_FRAMES * 8 && server.clientCount() == 2; i++) {
+                server.broadcast(filler);
+                Thread.sleep(0, 200_000);
+            }
+            while (server.clientCount() > 1 && System.currentTimeMillis() < deadline) Thread.sleep(10);
+            assertEquals(1, server.clientCount());
+            server.broadcast("last");
+            assertTrue(gotLast.await(5, TimeUnit.SECONDS));
+        } finally {
+            server.stop();
+        }
+    }
+
+    private static Socket connect(MidiWebSocketServer server) throws Exception {
+        Socket s = new Socket();
+        s.setReceiveBufferSize(4096);
+        s.connect(new java.net.InetSocketAddress(InetAddress.getLoopbackAddress(), server.getPort()));
+        s.setSoTimeout(5000);
+        s.getOutputStream().write(("GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                + "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+        assertTrue(readHead(s.getInputStream()).startsWith("HTTP/1.1 101"));
+        return s;
+    }
+
+    @Test
     public void servesMonitorPageOverPlainHttp() throws Exception {
         MidiWebSocketServer server = new MidiWebSocketServer(0, () -> "", n -> {});
         server.start();
