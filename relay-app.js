@@ -66,7 +66,7 @@ function onMidi(data, test) {
 
 function connect() {
   disconnect();
-  Object.assign(state, { socket: 'connecting', relayState: 'idle', relayDevice: '', relayDetail: '' });
+  Object.assign(state, { socket: 'connecting', relayState: 'idle', relayDevice: '', relayDetail: '', noteOns: 0, noteOffs: 0 });
   render();
   const socket = new WebSocket(RELAY_URL);
   ws = socket;
