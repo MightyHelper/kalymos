@@ -1,11 +1,12 @@
 import * as THREE from 'https://unpkg.com/three@0.170.0/build/three.module.js';
-import { fallingBarBounds, fallingCueNotes, STRIKE_HEIGHT } from './falling-notes.js';
+import { fallingBars, fallingCueNotes, STRIKE_HEIGHT } from './falling-notes.js';
 import { PIANO_KEYS, PIANO_WIDTH, pianoKey } from './piano-layout.js';
 import { createStaffCanvas } from './staff-renderer.js';
 
 const BG = '#0e0f12';
 const GOLD = '#e6be72';
 const TEAL = '#53d8c4';
+const BAR_DEPTH = 0.018;
 const PANEL_ROWS = [
   ['play'], ['slower', 'faster'], ['notation'], ['align'],
 ];
@@ -139,26 +140,22 @@ export function createScene(container, hud, anchor, callbacks) {
 
   function drawBars(engine) {
     let count = 0;
-    const hitWindowBeats = engine.mode === 'flow' ? engine.flowHitWindowBeats : 0;
-    for (const event of engine.events) {
-      const bounds = fallingBarBounds(event, engine.beat, hitWindowBeats);
-      if (!bounds) continue;
-      const { bottom, top } = bounds;
-      for (const note of event.notes) {
-        if (event.hit.has(note.midi)) continue;
-        const key = pianoKey(note.midi);
-        if (!key) continue;
-        let bar = bars[count++];
-        if (!bar) {
-          bar = new THREE.Mesh(barGeometry);
-          bars.push(bar);
-          falling.add(bar);
-        }
-        bar.material = materials[note.hand === 'left' ? 1 : 0];
-        bar.scale.set(key.width * 0.71, top - bottom, 0.018);
-        bar.position.set(key.x, (top + bottom) / 2, key.black ? -0.016 : 0.021);
-        bar.visible = true;
+    for (const { note, bottom, top } of fallingBars(engine)) {
+      const key = pianoKey(note.midi);
+      if (!key) continue;
+      let bar = bars[count++];
+      if (!bar) {
+        bar = new THREE.Mesh(barGeometry);
+        bars.push(bar);
+        falling.add(bar);
       }
+      const height = top - bottom;
+      const depth = engine.mode === 'flow' && bottom === STRIKE_HEIGHT ? Math.min(BAR_DEPTH, height) : BAR_DEPTH;
+      const z = (key.black ? -0.016 : 0.021) + (BAR_DEPTH - depth) / 2;
+      bar.material = materials[note.hand === 'left' ? 1 : 0];
+      bar.scale.set(key.width * 0.71, height, depth);
+      bar.position.set(key.x, (top + bottom) / 2, z);
+      bar.visible = true;
     }
     for (let i = count; i < bars.length; i++) bars[i].visible = false;
   }

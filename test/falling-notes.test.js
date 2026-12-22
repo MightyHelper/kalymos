@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fallingBarBounds, fallingCueNotes, STRIKE_HEIGHT } from '../src/falling-notes.js';
+import { fallingBarBounds, fallingBars, fallingCueNotes, STRIKE_HEIGHT } from '../src/falling-notes.js';
 import { PracticeEngine } from '../src/practice-engine.js';
 
 const first = { beat: 0, duration: 1, notes: [{ midi: 64, hand: 'right' }] };
@@ -71,6 +71,25 @@ test('an unplayed eighth note in fast Flow retains a visible tail through the la
   engine.update(countIn + 161);
   assert.equal(fallingCueNotes(engine).size, 0);
   assert.equal(fallingBarBounds(event, engine.beat, engine.flowHitWindowBeats), null);
+});
+
+test('a late eighth-note tail leaves a gap before the next eighth note on the same key at 180 BPM', () => {
+  const eighth = { ...first, duration: 0.5 };
+  const piece = { bpm: 180, events: [eighth, { ...eighth, beat: 0.5 }] };
+  const engine = new PracticeEngine({ piece, mode: 'flow' });
+  const countIn = 2 * engine.msPerBeat;
+  engine.start(0);
+  for (const lateMs of [130, 150, 160]) {
+    engine.update(countIn + lateMs);
+    const [next, late] = [...fallingBars(engine)];
+    assert.equal(late.bottom, STRIKE_HEIGHT);
+    assert.ok(late.top > late.bottom);
+    assert.ok(next.bottom > late.top);
+    assert.equal(next.bottom, fallingBarBounds(piece.events[1], engine.beat).bottom);
+    assert.equal(fallingCueNotes(engine).has(64), true);
+  }
+  engine.update(countIn + 161);
+  assert.equal([...fallingBars(engine)].length, 1);
 });
 
 test('an early Flow hit clears the cue until the next note actually becomes playable', () => {
