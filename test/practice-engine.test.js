@@ -112,6 +112,32 @@ test('unexpected XR frame gaps pause before expiring notes, but desktop updates 
   assert.equal(engine.misses, 3);
 });
 
+test('frequent MIDI input cannot advance the XR playhead or mask a missing frame', () => {
+  const engine = new PracticeEngine({ piece, mode: 'flow' });
+  engine.setXRState(true);
+  engine.start(0);
+  engine.update(500);
+  engine.update(1000);
+  for (let t = 1100; t <= 1600; t += 100) {
+    engine.noteOff(60);
+    engine.noteOn(60, 80, t);
+  }
+  assert.equal(engine.paused, 1600);
+  engine.update(2900);
+  assert.equal(engine.beat, -1);
+  assert.equal(engine.elapsedMs, 0);
+  assert.equal(engine.hits, 0);
+  assert.equal(engine.misses, 0);
+  assert.equal(engine.index, 0);
+  engine.start(3000);
+  engine.update(3500);
+  engine.update(4000);
+  engine.noteOff(60);
+  engine.noteOn(60, 80, 4010);
+  engine.noteOn(64, 80, 4020);
+  assert.equal(engine.index, 1);
+});
+
 test('an empty or unstarted XR attempt does not start from hidden MIDI input', () => {
   for (const nextPiece of [piece, { ...piece, events: [] }]) {
     const engine = new PracticeEngine({ piece: nextPiece });

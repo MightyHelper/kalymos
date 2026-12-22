@@ -82,24 +82,21 @@ export class PracticeEngine {
 
   pause(nowMs) {
     if (this.started === null || this.paused !== null || this.done) return;
-    this.update(nowMs);
+    if (!this.xrActive) this.update(nowMs);
     if (!this.done) this.paused = nowMs;
   }
 
   setTempo(bpm, nowMs) {
     if (!Number.isFinite(bpm) || bpm <= 0) throw new RangeError('Invalid tempo');
-    this.update(nowMs);
+    if (!this.xrActive) this.update(nowMs);
     this.bpm = bpm;
   }
 
   update(nowMs) {
     if (this.started === null || this.paused !== null || this.done) return;
+    if (this.xrActive && this.#pauseOnXRFrameGap(nowMs)) return;
     const delta = Math.max(0, nowMs - this.lastUpdate);
     this.lastUpdate = Math.max(nowMs, this.lastUpdate);
-    if (this.xrActive && delta > MAX_XR_FRAME_GAP_MS) {
-      this.paused = nowMs;
-      return;
-    }
     if (this.mode === 'wait') {
       this.elapsedMs += delta;
       return;
@@ -116,6 +113,13 @@ export class PracticeEngine {
     }
   }
 
+  #pauseOnXRFrameGap(nowMs) {
+    if (this.started === null || this.paused !== null || this.done ||
+        nowMs - this.lastUpdate <= MAX_XR_FRAME_GAP_MS) return false;
+    this.paused = nowMs;
+    return true;
+  }
+
   noteOn(midi, velocity, nowMs) {
     if (!pianoKey(midi)) return;
     if (velocity <= 0) return this.noteOff(midi);
@@ -123,7 +127,8 @@ export class PracticeEngine {
     if (this.pressed.has(midi)) return;
     this.pressed.add(midi);
     if (this.mode === 'wait' && this.started === null) this.start(nowMs);
-    this.update(nowMs);
+    if (this.xrActive) this.#pauseOnXRFrameGap(nowMs);
+    else this.update(nowMs);
     if (this.started === null || this.paused !== null || this.done) return;
     if (this.mode === 'flow' && this.beat < -this.hitWindowMs / this.msPerBeat) return;
     const target = this.mode === 'wait' ? this.target : this.events.slice(this.index)
