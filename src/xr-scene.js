@@ -381,7 +381,7 @@ export function createScene(container, hud, anchor, callbacks) {
     musicStand.scale.setScalar(scoreScale);
     musicStand.rotation.x = desktopScore ? -0.52 : -0.23;
     musicStand.position.set(desktopScore ? 0.16 : 0,
-      showFalling ? 0.64 : 0.31 + (scoreScale - 1) * 0.15, -0.17);
+      showFalling ? 0.64 : 0.31 + (scoreScale - 1) * 0.15, session && showFalling ? -0.42 : -0.17);
     if (showStandard) {
       if (staff.draw(engine, now)) staffTexture.needsUpdate = true;
       positionStaffPlayhead(staff.playhead, highlight, cursorLine);
