@@ -8,6 +8,9 @@ const RIGHT = 1000;
 const TREBLE = 145;
 const BASS = 283;
 const INK = '#24262b';
+export const STAFF_BACKGROUND = '#faf3e5';
+export const STAFF_WIDTH = 1.13;
+export const STAFF_HEIGHT = 0.375;
 
 function line(ctx, x1, y1, x2, y2) {
   ctx.beginPath();
@@ -106,30 +109,34 @@ export function createStaffCanvas() {
   canvas.height = HEIGHT * 2;
   const ctx = canvas.getContext('2d');
   ctx.scale(2, 2);
-  let lastPiece;
-  let lastFrame;
-  let lastFeedback;
+  let lastEvents;
+  let lastPage;
+  let lastIndex;
+  let lastHits;
+  const playhead = { visible: false, x: 0, hit: false };
 
   function draw(engine, now) {
-    const { piece, beat, target, feedback, hits, misses } = engine;
+    const { piece, beat, target, feedback, hits } = engine;
     const flash = feedback && now - feedback.at < 300 ? feedback : null;
     const cursor = Math.max(0, Math.round(beat * 48) / 48);
     const measure = Math.max(0, Math.floor(beat / piece.meter));
     const finalMeasure = Math.floor((piece.events.at(-1)?.beat ?? 0) / piece.meter);
     const page = engine.mode === 'flow' ? Math.min(measure, Math.max(0, finalMeasure - 1)) :
       Math.floor(measure / 2) * 2;
-    const token = [cursor, page, engine.index, hits, misses].join('/');
-    if (lastPiece === piece && lastFrame === token && lastFeedback === flash) return false;
-    lastPiece = piece;
-    lastFrame = token;
-    lastFeedback = flash;
-
     const start = page * piece.meter;
     const end = start + 2 * piece.meter;
     const width = (RIGHT - LEFT) / (2 * piece.meter);
     const noteX = (eventBeat) => LEFT + (eventBeat - start + 0.35) * width;
-    ctx.fillStyle = '#faf3e5';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    playhead.visible = !engine.done;
+    playhead.x = noteX(engine.mode === 'flow' ? cursor : target?.beat ?? cursor);
+    playhead.hit = flash?.type === 'hit';
+    if (lastEvents === engine.events && lastPage === page && lastIndex === engine.index && lastHits === hits) return false;
+    lastEvents = engine.events;
+    lastPage = page;
+    lastIndex = engine.index;
+    lastHits = hits;
+
+    ctx.clearRect(0, 0, WIDTH, HEIGHT);
     ctx.fillStyle = INK;
     ctx.font = '600 26px system-ui';
     ctx.fillText(piece.title, 36, 38);
@@ -138,14 +145,6 @@ export function createStaffCanvas() {
     ctx.fillText(engine.done ? 'Complete' : 'Measures ' + (page + 1) + '–' + (page + 2), RIGHT, 38);
     ctx.textAlign = 'left';
 
-    if (!engine.done) {
-      const x = engine.mode === 'flow' ? noteX(cursor) : noteX(target?.beat ?? cursor);
-      ctx.fillStyle = flash?.type === 'hit' ? '#c5e9cc' : '#f0dfba';
-      ctx.fillRect(x - 17, 59, 34, 254);
-      ctx.strokeStyle = '#b4893f';
-      ctx.lineWidth = 1;
-      line(ctx, x, 59, x, 313);
-    }
     ctx.strokeStyle = ctx.fillStyle = INK;
     ctx.lineWidth = 1.5;
     for (const bottom of [TREBLE, BASS]) {
@@ -178,5 +177,26 @@ export function createStaffCanvas() {
     return true;
   }
 
-  return { canvas, draw };
+  return { canvas, draw, playhead };
+}
+
+export function positionStaffPlayhead(playhead, highlight, line) {
+  const left = Math.max(0, playhead.x - 17);
+  const right = Math.min(WIDTH, playhead.x + 17);
+  const y = (HEIGHT / 2 - 186) * STAFF_HEIGHT / HEIGHT;
+  highlight.visible = playhead.visible && right > left;
+  if (highlight.visible) {
+    highlight.position.x = ((left + right) / 2 / WIDTH - 0.5) * STAFF_WIDTH;
+    highlight.position.y = y;
+    highlight.scale.x = (right - left) * STAFF_WIDTH / WIDTH;
+    highlight.scale.y = 254 * STAFF_HEIGHT / HEIGHT;
+    highlight.material.color.set(playhead.hit ? '#c5e9cc' : '#f0dfba');
+  }
+  line.visible = playhead.visible && playhead.x >= 0 && playhead.x <= WIDTH;
+  if (line.visible) {
+    line.position.x = (playhead.x / WIDTH - 0.5) * STAFF_WIDTH;
+    line.position.y = y;
+    line.scale.x = STAFF_WIDTH / WIDTH;
+    line.scale.y = 254 * STAFF_HEIGHT / HEIGHT;
+  }
 }
