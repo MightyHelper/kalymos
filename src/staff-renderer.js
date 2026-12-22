@@ -79,13 +79,17 @@ function stemsUp(notes) {
 }
 
 function chord(ctx, { notes, x, duration }, bottom, accidentals, sharps, up = stemsUp(notes), beamY) {
-  const off = up ? 9 : -9;
+  const headRadius = 9;
+  const off = up ? headRadius : -headRadius;
   let previous = -Infinity;
   let displaced = false;
-  for (const note of notes) {
+  const heads = notes.map((note) => {
     displaced = note.step - previous === 1 && !displaced;
     previous = note.step;
-    const nx = x + (displaced ? off * 2 : 0);
+    return { note, nx: x + (displaced ? off * 2 : 0) };
+  });
+  const accidentalRight = Math.min(...heads.map(({ nx }) => nx)) - headRadius - 3;
+  for (const { note, nx } of heads) {
     const y = bottom - note.step * STEP;
     ctx.strokeStyle = INK;
     ctx.lineWidth = 1.7;
@@ -94,12 +98,14 @@ function chord(ctx, { notes, x, duration }, bottom, accidentals, sharps, up = st
     if (note.accidental !== last) {
       ctx.fillStyle = INK;
       ctx.font = '23px serif';
-      ctx.fillText(ACCIDENTALS[note.accidental], x - 24, y + 7);
+      ctx.textAlign = 'right';
+      ctx.fillText(ACCIDENTALS[note.accidental], accidentalRight, y + 7);
+      ctx.textAlign = 'left';
       accidentals.set(note.step, note.accidental);
     }
     ctx.fillStyle = ctx.strokeStyle = note.color;
     ctx.beginPath();
-    ctx.ellipse(nx, y, 9, 5.4, -0.29, 0, Math.PI * 2);
+    ctx.ellipse(nx, y, headRadius, 5.4, -0.29, 0, Math.PI * 2);
     if (duration === 2) ctx.stroke();
     else ctx.fill();
     if (duration === 1.5) {

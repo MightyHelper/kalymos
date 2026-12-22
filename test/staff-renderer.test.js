@@ -8,9 +8,14 @@ function setup(t) {
   const labels = [];
   const marks = [];
   const context = new Proxy({
-    fillText: (text, x, y) => { labels.push(String(text)); marks.push(['text', String(text), x, y]); },
+    fillText(text, x, y) {
+      labels.push(String(text));
+      marks.push(['text', String(text), x, y]);
+      marks.push(['align', String(text), this.textAlign]);
+    },
     fillRect: (x, y, w, h) => marks.push(['rect', x, y, w, h]),
     arc: (x, y, r) => marks.push(['arc', x, y, r]),
+    ellipse: (x, y, r) => marks.push(['head', x, y, r]),
     stroke() { marks.push(['stroke', this.lineWidth]); },
   }, {
     get: (target, key) => target[key] ?? (() => {}),
@@ -63,6 +68,21 @@ test('written naturals cancel the key signature until the next bar', (t) => {
   } });
   draw(engine);
   assert.deepEqual(draw.labels.filter((label) => ['♯', '♮'].includes(label)), ['♯', '♯', '♮', '♯']);
+});
+
+test('a sharp sits to the left of both heads in a down-stem second', (t) => {
+  const draw = setup(t);
+  const engine = new PracticeEngine({ piece: {
+    ...PIECES.scale,
+    events: [{ beat: 0, duration: 1, notes: [75, 76].map((midi) => ({ midi, hand: 'right' })) }],
+  } });
+  draw(engine);
+  const heads = draw.marks.filter(([kind]) => kind === 'head');
+  assert.equal(heads.length, 2);
+  assert.ok(heads[1][1] < heads[0][1]);
+  const [, , sharpRight] = draw.marks.find(([kind, label]) => kind === 'text' && label === '♯');
+  assert.ok(draw.marks.some(([kind, label, align]) => kind === 'align' && label === '♯' && align === 'right'));
+  assert.ok(sharpRight < Math.min(...heads.map(([, x, , radius]) => x - radius)));
 });
 
 test('Ode to Joy renders an augmentation dot for the dotted quarter', (t) => {
