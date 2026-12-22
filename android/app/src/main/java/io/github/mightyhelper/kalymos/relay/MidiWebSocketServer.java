@@ -29,6 +29,8 @@ public final class MidiWebSocketServer {
         void onClientsChanged(int count);
     }
 
+    private static final int HANDSHAKE_TIMEOUT_MS = 5000;
+
     private final int port;
     private final Supplier<String> greeting;
     private final Listener listener;
@@ -117,6 +119,7 @@ public final class MidiWebSocketServer {
     private void handle(Socket socket) {
         try {
             socket.setTcpNoDelay(true);
+            socket.setSoTimeout(HANDSHAKE_TIMEOUT_MS);
             InputStream in = socket.getInputStream();
             OutputStream out = socket.getOutputStream();
             String request = readHead(in);
@@ -135,6 +138,7 @@ public final class MidiWebSocketServer {
                     + "Upgrade: websocket\r\nConnection: Upgrade\r\n"
                     + "Sec-WebSocket-Accept: " + acceptKey(key) + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             out.flush();
+            socket.setSoTimeout(0);
             Client client = new Client(socket, out);
             client.send(encodeTextFrame(greeting.get()));
             clients.add(client);
