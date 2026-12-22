@@ -4,6 +4,7 @@ const MIN_STRIKE_METERS = 0.004;
 const MIN_SPAN_METERS = 0.15;
 const OUTLIER_DISTANCE_METERS = 0.025;
 const KEY_MATCH_RADIUS_METERS = 0.25;
+const MAX_SEED_POINTS = 12;
 
 const validPosition = (point) => point &&
   Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z);
@@ -47,8 +48,15 @@ function keyPosition(key) {
   return { x: key.x, z: key.black ? BLACK_KEY_Z : 0 };
 }
 
-function residualSquared(fit, point) {
-  return distanceSquared(worldPosition(fit, point), point.position);
+function makeResidual({ x, y, z, yaw }) {
+  const cos = Math.cos(yaw), sin = Math.sin(yaw);
+  return (point) => (x + point.x * cos + point.z * sin - point.position.x) ** 2 +
+    (y - point.position.y) ** 2 + (z - point.x * sin + point.z * cos - point.position.z) ** 2;
+}
+
+function makeInlierTest(fit) {
+  const residual = makeResidual(fit);
+  return (point) => residual(point) <= OUTLIER_DISTANCE_METERS ** 2;
 }
 
 function leastSquaresFit(points) {
@@ -85,8 +93,16 @@ function leastSquaresFit(points) {
   const y = meanWorldY;
   const z = meanWorldZ - (-meanX * sin + meanZ * cos);
   const pose = { x, y, z, yaw };
-  const error = points.reduce((sum, point) => sum + residualSquared(pose, point), 0);
+  const residual = makeResidual(pose);
+  const error = points.reduce((sum, point) => sum + residual(point), 0);
   return { ...pose, rmsError: Math.sqrt(error / n), inliers: n, rejectedCount: 0 };
+}
+
+function seedPoints(points) {
+  if (points.length <= MAX_SEED_POINTS) return points;
+  const ordered = [...points].sort((a, b) => a.x - b.x);
+  return Array.from({ length: MAX_SEED_POINTS }, (_, i) =>
+    ordered[Math.round(i * (ordered.length - 1) / (MAX_SEED_POINTS - 1))]);
 }
 
 export function fitKeyboardPose(samples) {
@@ -98,20 +114,22 @@ export function fitKeyboardPose(samples) {
     points.push({ ...keyPosition(key), position });
   }
   const fit = leastSquaresFit(points);
-  const withinFit = (pose, point) => residualSquared(pose, point) <= OUTLIER_DISTANCE_METERS ** 2;
-  if (points.length < 4 || (fit && points.every((point) => withinFit(fit, point)))) return fit;
+  if (points.length < 4 || (fit && points.every(makeInlierTest(fit)))) return fit;
 
   const minInliers = Math.max(3, Math.floor(points.length / 2) + 1);
   let best = null;
-  for (let i = 0; i < points.length; i++) {
-    for (let j = i + 1; j < points.length; j++) {
-      const seed = leastSquaresFit([points[i], points[j]]);
+  let bestInliers = [];
+  const seeds = seedPoints(points);
+  for (let i = 0; i < seeds.length; i++) {
+    for (let j = i + 1; j < seeds.length; j++) {
+      const seed = leastSquaresFit([seeds[i], seeds[j]]);
       if (!seed) continue;
-      let inliers = points.filter((point) => withinFit(seed, point));
-      while (inliers.length >= minInliers) {
+      let inliers = points.filter(makeInlierTest(seed));
+      while (inliers.length >= Math.max(minInliers, bestInliers.length)) {
+        if (inliers.length === bestInliers.length && inliers.every((point, i) => point === bestInliers[i])) break;
         const candidate = leastSquaresFit(inliers);
         if (!candidate) break;
-        const refined = inliers.filter((point) => withinFit(candidate, point));
+        const refined = inliers.filter(makeInlierTest(candidate));
         if (refined.length < inliers.length) {
           inliers = refined;
           continue;
@@ -120,6 +138,7 @@ export function fitKeyboardPose(samples) {
             (!best || candidate.inliers > best.inliers ||
               (candidate.inliers === best.inliers && candidate.rmsError < best.rmsError))) {
           best = { ...candidate, rejectedCount: points.length - candidate.inliers };
+          bestInliers = inliers;
         }
         break;
       }

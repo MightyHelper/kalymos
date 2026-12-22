@@ -124,6 +124,28 @@ test('accepts any note and keeps widely spaced measurements after many local pre
   near(calibration.fit.rmsError, 0);
 });
 
+test('bounds the outlier search for a long calibration session', () => {
+  const pose = { x: 0.12, y: 0.74, z: -0.58, yaw: 0.314 };
+  const samples = Array.from({ length: 500 }, (_, i) => {
+    const measurement = sample(21 + i * 23 % 88, pose);
+    measurement.position.x += 0.003 * Math.sin(i);
+    measurement.position.y += 0.003 * Math.sin(i * 7) - (i % 20 === 0 ? 0.15 : 0);
+    measurement.position.z += 0.003 * Math.cos(i * 3);
+    return measurement;
+  });
+  const times = Array.from({ length: 3 }, () => {
+    const start = performance.now();
+    const fit = fitKeyboardPose(samples);
+    const elapsed = performance.now() - start;
+    assert.equal(fit.inliers, 475);
+    assert.equal(fit.rejectedCount, 25);
+    for (const axis of ['x', 'y', 'z', 'yaw']) near(fit[axis], pose[axis], 0.001);
+    assert.ok(fit.rmsError < 0.004);
+    return elapsed;
+  }).sort((a, b) => a - b);
+  assert.ok(times[1] < 50, `median 500-sample refit took ${times[1]} ms`);
+});
+
 test('keeps the last valid pose if later measurements make the fit degenerate', () => {
   const calibration = new KeyboardCalibration();
   const pose = { x: 0, y: 0.75, z: -1.1, yaw: 0 };
