@@ -26,11 +26,11 @@ function controlPanel() {
   mesh.rotation.set(-0.09, -0.3, 0);
   let boxes = [];
   let last;
-  function draw({ playing, done, bpm, notation, aligning, immersive, placementStatus }, hover) {
+  function draw({ playLabel, bpm, notation, aligning, immersive, placementStatus }, hover) {
     const header = aligning && immersive ? 'AIM AT KEY CENTER + PINCH' :
       (placementStatus || (immersive ? 'XR CONTROLS' : 'PRACTICE')) + '  ·  ' + bpm + ' BPM';
     const labels = {
-      play: done ? 'Restart' : playing ? 'Pause' : 'Play', slower: '− Tempo', faster: '+ Tempo',
+      play: playLabel, slower: '− Tempo', faster: '+ Tempo',
       notation: 'Notation: ' + notation, align: immersive ? (aligning ? 'Lock' : 'Align / Pin') : 'Align in AR',
       left: '← Left', right: 'Right →', up: '↑ Up', down: 'Down ↓', away: 'Away', closer: 'Closer',
       'turn-left': '↶ Turn', 'turn-right': 'Turn ↷', pin: 'Pin here',
@@ -215,7 +215,6 @@ export function createScene(container, hud, anchor, callbacks) {
 
   renderer.setAnimationLoop((now, frame) => {
     const engine = callbacks.engine();
-    const { notation, ...controls } = callbacks.state();
     if (frame) {
       const space = renderer.xr.getReferenceSpace();
       const viewer = space && frame.getViewerPose(space);
@@ -254,6 +253,7 @@ export function createScene(container, hud, anchor, callbacks) {
 
     engine.update(now);
     callbacks.tick();
+    const { notation, ...controls } = callbacks.state();
     const showStandard = notation !== 'Synthesia';
     const showFalling = notation !== 'Standard';
     musicStand.visible = showStandard;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import test from 'node:test';
 
 class Control {
@@ -27,14 +28,25 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   const ready = new Promise((resolve) => {
     Object.defineProperty(get('xr-status'), 'textContent', { set: resolve });
   });
+  let sceneState;
+  const sceneUrl = new URL('../src/xr-scene.js', import.meta.url).href;
+  const sceneHook = registerHooks({
+    load(url, context, nextLoad) {
+      return url === sceneUrl
+        ? { format: 'module', source: 'export const createScene = globalThis.testCreateScene;', shortCircuit: true }
+        : nextLoad(url, context);
+    },
+  });
   const globals = {
     document: { getElementById: get },
     window: keyboard,
     WebSocket: class {},
     Option: class { constructor(label, value) { Object.assign(this, { label, value }); } },
+    testCreateScene: (_container, _hud, _anchor, callbacks) => { sceneState = callbacks.state; },
   };
   const previous = new Map(Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
   t.after(() => {
+    sceneHook.deregister();
     for (const [name, descriptor] of previous) {
       if (descriptor) Object.defineProperty(globalThis, name, descriptor);
       else delete globalThis[name];
@@ -52,7 +64,11 @@ test('the web panel guides choosing, practicing, changing settings and starting 
     keyboard.dispatch('keyup', event);
   };
   const state = () => get('practice-status').textContent;
-  const label = () => get('play').textContent;
+  const label = () => {
+    const webLabel = get('play').textContent;
+    assert.equal(sceneState().playLabel, webLabel);
+    return webLabel;
+  };
   const stats = () => get('stats').textContent;
 
   change('piece', 'ode');
