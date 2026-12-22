@@ -105,7 +105,7 @@ export function connectMidi({ noteOn, noteOff, status }) {
   window.addEventListener('keydown', (event) => {
     const note = keyboard.get(event.code);
     if (!note || event.repeat || event.ctrlKey || event.metaKey || event.altKey ||
-        event.target.closest?.('button, select, input, textarea, [contenteditable]')) return;
+        ['INPUT', 'TEXTAREA', 'SELECT'].includes(event.target?.tagName) || event.target?.isContentEditable) return;
     receive('typing', { type: 'note-on', note, velocity: 90 });
   });
   window.addEventListener('keyup', (event) => {
