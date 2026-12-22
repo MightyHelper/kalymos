@@ -34,11 +34,7 @@ export function alignmentTarget(origin, direction, height, viewer) {
 
 export function xrSessionOptions(hud) {
   return {
-    optionalFeatures: ['anchors', 'local-floor', 'hand-tracking', 'dom-overlay', 'depth-sensing'],
+    optionalFeatures: ['anchors', 'local-floor', 'hand-tracking', 'dom-overlay'],
     domOverlay: { root: hud },
-    depthSensing: {
-      usagePreference: ['gpu-optimized', 'cpu-optimized'],
-      dataFormatPreference: ['luminance-alpha', 'float32'],
-    },
   };
 }
