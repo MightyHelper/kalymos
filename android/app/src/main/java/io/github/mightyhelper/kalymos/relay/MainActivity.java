@@ -22,6 +22,7 @@ public final class MainActivity extends Activity {
     private static final int GOLD = 0xffc9a96e;
     private TextView status;
     private TextView log;
+    private String renderedLog;
     private Button toggle;
 
     @Override
@@ -60,10 +61,12 @@ public final class MainActivity extends Activity {
         links.addView(button("Open tester", v -> open("https://mightyhelper.github.io/kalymos/")));
         root.addView(links);
 
+        TextView logTitle = text("Recent device log (newest first)", 14, GOLD);
+        logTitle.setPadding(0, dp(12), 0, dp(4));
+        root.addView(logTitle);
         log = text("", 13, 0xffb8bcc4);
         log.setTypeface(Typeface.MONOSPACE);
         ScrollView scroll = new ScrollView(this);
-        scroll.setPadding(0, dp(12), 0, 0);
         scroll.addView(log);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
@@ -86,8 +89,16 @@ public final class MainActivity extends Activity {
 
     private void render() {
         status.setText(RelayService.summary());
-        log.setText(RelayService.logText());
+        renderLog();
         toggle.setText(RelayService.isRunning() ? "Stop relay" : "Start relay");
+    }
+
+    private void renderLog() {
+        String history = RelayApplication.logText();
+        if (history != renderedLog) {
+            log.setText(history);
+            renderedLog = history;
+        }
     }
 
     private String[] missingPermissions() {
@@ -120,6 +131,8 @@ public final class MainActivity extends Activity {
             boolean optional = Manifest.permission.POST_NOTIFICATIONS.equals(permissions[i]);
             if (results[i] != PackageManager.PERMISSION_GRANTED && !optional) {
                 status.setText("Bluetooth permission denied. Allow \"Nearby devices\" for Kalymos relay in Settings > Apps, then tap Start relay.");
+                RelayApplication.log("Permission denied: " + permissions[i]);
+                renderLog();
                 return;
             }
         }

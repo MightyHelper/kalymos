@@ -42,3 +42,33 @@ Quest Browser has no Web Bluetooth, and Horizon OS rejects Android's `MidiManage
 3. Open "Kalymos MIDI relay" from Library > Unknown sources and allow "Nearby devices". It starts relaying on launch and keeps running in the background (foreground service); the status line goes scanning → connecting → streaming.
 4. Tap "Open monitor" (http://localhost:8765/, served by the app) and press keys to check the relay alone, or "Send test note" to check the browser link without the piano.
 5. Open the tester, tap "Connect relay" in the "Quest relay app" section, then press and release a key: the section turns PASS.
+
+#### Test over Wi-Fi using Local Hands
+
+Run these commands **on Federico's PC via Local Hands**, not on the cloud runner. Put the APK on the PC, install Android SDK Platform Tools (`adb` on PATH), and connect the PC and Quest to the same trusted network. Enable Quest developer mode and approve the debugging prompt in the headset.
+
+- If the headset offers **Wireless debugging**, use `adb pair QUEST_IP:PAIRING_PORT` with its pairing code, then use the debugging address and port shown on the main Wireless debugging screen for the commands below (not the pairing port).
+- Otherwise connect USB once, authorize the PC and run `adb tcpip 5555` (if more than one device is attached, use `adb -s USB_SERIAL tcpip 5555`). Unplug USB and use the Quest's Wi-Fi IP with port `5555`. Repeat USB setup if the headset stops listening after a reboot.
+
+On the PC, run (`192.168.1.50:5555` is an example; replace it with the Quest endpoint):
+
+```text
+adb connect 192.168.1.50:5555
+adb -s 192.168.1.50:5555 install -r app-debug.apk
+adb -s 192.168.1.50:5555 logcat -b main -b crash -s KalymosRelay:V AndroidRuntime:E
+```
+
+Open the relay on the Quest while logcat runs; stop capture with Ctrl+C. In a Bash shell with access to the PC's `adb`, the equivalent shortcuts are `bash scripts/quest-adb.sh 192.168.1.50:5555 install app-debug.apk` and `bash scripts/quest-adb.sh 192.168.1.50:5555 logcat`. Disable Wireless debugging or switch back to USB (`adb -s 192.168.1.50:5555 usb` for the USB-bootstrap method) when finished.
+
+#### Read or retrieve device logs
+
+The APK records relay status, pairing/BLE diagnostics, first MIDI receipt and uncaught Java exceptions by default. The relay screen shows up to 150 recent entries, newest first, including entries from previous launches. Logs are app-private and survive restarts and `adb install -r`, but not clearing app data or uninstalling. The files roll at 256 KiB each and retain only the current and previous file. Logs can include Bluetooth device names or addresses; review them before sharing.
+
+From the connected PC, export the files from the debug APK with `run-as` (the rotated file exists only after the first rollover):
+
+```text
+adb -s 192.168.1.50:5555 exec-out run-as io.github.mightyhelper.kalymos.relay cat files/relay.log > relay.log
+adb -s 192.168.1.50:5555 exec-out run-as io.github.mightyhelper.kalymos.relay cat files/relay.log.1 > relay.log.1
+```
+
+In Bash, use `bash scripts/quest-adb.sh 192.168.1.50:5555 dump > relay.log` (or `dump previous` for the rotated file). `run-as` requires a debuggable APK; the in-app log and live logcat work without it.
