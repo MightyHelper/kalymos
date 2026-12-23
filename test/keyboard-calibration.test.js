@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  fitKeyboardPose, KeyboardCalibration, pickPressedFingertip,
+  fitKeyboardPose, fitKeyboardTrace, KeyboardCalibration, KeyboardTraceCalibration, pickPressedFingertip,
 } from '../src/keyboard-calibration.js';
 import { pianoKey } from '../src/piano-layout.js';
 
-function sample(midi, pose) {
+function sample(midi, pose, depthOffset = 0) {
   const key = pianoKey(midi);
-  const z = key.black ? -0.027 : 0;
+  const z = (key.black ? -0.027 : 0) + depthOffset;
   const cos = Math.cos(pose.yaw), sin = Math.sin(pose.yaw);
   return {
-    midi, position: { x: pose.x + key.x * cos + z * sin, y: pose.y, z: pose.z - key.x * sin + z * cos },
+    midi, position: { x: pose.x + key.x * cos + z * sin, y: pose.y + (key.black ? 0.01 : 0), z: pose.z - key.x * sin + z * cos },
   };
 }
 
@@ -37,8 +37,55 @@ test('fits a slightly noisy keyboard pose and reports 3D RMS error', () => {
     return s;
   });
   const fit = fitKeyboardPose(samples);
-  for (const axis of ['x', 'y', 'z', 'yaw']) near(fit[axis], pose[axis]);
-  near(fit.rmsError, Math.sqrt((3 * 0.002 ** 2 + 4 * 0.003 ** 2) / 5));
+  for (const axis of ['x', 'y', 'z']) near(fit[axis], pose[axis], 0.001);
+  near(fit.yaw, pose.yaw, 0.002);
+  near(fit.rmsError, Math.sqrt((3 * (0.002 * Math.cos(pose.yaw)) ** 2 + 2 * (0.003 * Math.cos(pose.yaw)) ** 2 + 2 * 0.003 ** 2) / 5), 0.0001);
+});
+
+test('front, middle and back contact on white and black keys all fit the same rail', () => {
+  const pose = { x: 0.12, y: 0.74, z: -0.58, yaw: -1.2 };
+  const calibration = new KeyboardCalibration();
+  for (const midi of [36, 85, 60, 49, 72, 78, 84]) {
+    const halfDepth = pianoKey(midi).black ? 0.039 : 0.065;
+    for (const offset of [-halfDepth, 0, halfDepth]) {
+      const point = sample(midi, pose, offset).position;
+      assert.equal(calibration.capture(midi, [{ ...point, dy: -0.01 }]), 'accepted');
+    }
+  }
+  const fit = calibration.fit;
+  assert.equal(fit.inliers, 21);
+  assert.equal(fit.rejectedCount, 0);
+  for (const axis of ['x', 'y', 'z', 'yaw']) near(fit[axis], pose[axis], 0.0001);
+  near(fit.rmsError, 0, 0.0001);
+});
+
+test('traces a jittered keyboard outline and orients it toward the viewer', () => {
+  const pose = { x: 0.12, y: 0.74, z: -0.58, yaw: -2.6 };
+  const c = Math.cos(pose.yaw), s = Math.sin(pose.yaw);
+  const world = (x, z, y = 0) => ({
+    x: pose.x + x * c + z * s, y: pose.y + y, z: pose.z - x * s + z * c,
+  });
+  const viewer = world(0, 1, 0.8);
+  const trace = new KeyboardTraceCalibration();
+  assert.equal(fitKeyboardTrace([], viewer), null);
+  assert.equal(trace.capture(null, viewer), false);
+  assert.equal(trace.capture(world(-0.612, 0.065), viewer), true);
+  assert.equal(trace.capture(world(-0.609, 0.065), viewer), false);
+  assert.equal(trace.fit, null);
+  for (const side of [1, -1]) {
+    for (let i = 0; i <= 40; i++) {
+      assert.ok(trace.capture(world(side * (i / 40 - 0.5) * 1.224,
+        side * 0.065 + 0.001 * Math.sin(i), 0.001 * Math.sin(i)), viewer) || i === 0);
+    }
+  }
+  const fit = trace.fit;
+  for (const axis of ['x', 'y', 'z']) near(fit[axis], pose[axis], 0.003);
+  near(Math.cos(fit.yaw - pose.yaw), 1, 0.0001);
+  near(fit.span, 1.224, 0.005);
+  near(fit.depth, 0.13, 0.005);
+  assert.equal(fit.pointCount, 82);
+  assert.equal(fitKeyboardTrace([...trace.points, { x: NaN }], viewer), null);
+  near(Math.cos(fitKeyboardTrace(trace.points, world(0, -1)).yaw - fit.yaw), -1, 0.0001);
 });
 
 test('rejects empty, single-key, narrow, coincident, and invalid samples', () => {
@@ -127,7 +174,9 @@ test('accepts any note and keeps widely spaced measurements after many local pre
 test('bounds the outlier search for a long calibration session', () => {
   const pose = { x: 0.12, y: 0.74, z: -0.58, yaw: 0.314 };
   const samples = Array.from({ length: 500 }, (_, i) => {
-    const measurement = sample(21 + i * 23 % 88, pose);
+    const midi = 21 + i * 23 % 88;
+    const halfDepth = pianoKey(midi).black ? 0.039 : 0.065;
+    const measurement = sample(midi, pose, 0.92 * halfDepth * Math.sin(i * 0.7));
     measurement.position.x += 0.003 * Math.sin(i);
     measurement.position.y += 0.003 * Math.sin(i * 7) - (i % 20 === 0 ? 0.15 : 0);
     measurement.position.z += 0.003 * Math.cos(i * 3);
@@ -139,7 +188,8 @@ test('bounds the outlier search for a long calibration session', () => {
     const elapsed = performance.now() - start;
     assert.equal(fit.inliers, 475);
     assert.equal(fit.rejectedCount, 25);
-    for (const axis of ['x', 'y', 'z', 'yaw']) near(fit[axis], pose[axis], 0.001);
+    for (const axis of ['x', 'y', 'z']) near(fit[axis], pose[axis], 0.001);
+    near(fit.yaw, pose.yaw, 0.004);
     assert.ok(fit.rmsError < 0.004);
     return elapsed;
   }).sort((a, b) => a - b);

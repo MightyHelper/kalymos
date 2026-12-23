@@ -1,5 +1,5 @@
 import { AnchorController } from './anchor-controller.js';
-import { KeyboardCalibration } from './keyboard-calibration.js';
+import { KeyboardCalibration, KeyboardTraceCalibration } from './keyboard-calibration.js';
 import { connectMidi } from './midi-input.js';
 import { PIECES } from './music.js';
 import { pianoKey } from './piano-layout.js';
@@ -32,6 +32,7 @@ let midiStatus = '';
 let scene;
 let immersive = false;
 let calibration;
+let calibrationMode;
 let calibrationHint = '';
 let calibrationResult = '';
 let alignOnEntry = false;
@@ -75,6 +76,9 @@ function fitLabel(fit) {
 
 function calibrationPrompt() {
   if (!calibration) return '';
+  if (calibrationMode === 'trace') {
+    return calibration.fit ? calibration.fit.span.toFixed(2) + ' m TRACED · LOCK & PIN' : 'TRACE THE OUTLINE TO BEGIN';
+  }
   const count = calibration.sampleCount;
   const notes = count + (count === 1 ? ' NOTE · ' : ' NOTES · ');
   const fit = calibration.fit;
@@ -84,6 +88,7 @@ function calibrationPrompt() {
 
 function stopCalibration() {
   calibration = undefined;
+  calibrationMode = undefined;
   calibrationHint = '';
   calibrationKeys.clear();
 }
@@ -94,7 +99,7 @@ function lockPlacement() {
       calibrationHint = 'PLAY WIDELY SPACED KEYS';
       return;
     }
-    calibrationResult = fitLabel(calibration.fit);
+    calibrationResult = calibrationMode === 'trace' ? 'TRACE ALIGNED' : fitLabel(calibration.fit);
   }
   scene.pin();
 }
@@ -120,8 +125,9 @@ function renderControls() {
   if (immersive) {
     pin.disabled = !anchor.aligning || !anchor.base;
     setText($('xr-status'), anchor.pending ? 'Pinning…' : anchor.aligning ?
-      (calibration ? 'Play key centers with one index finger. ' + calibrationPrompt() :
-        'Select Calibrate (Play), or aim at the center of the keys and pinch to place manually.') :
+      (calibration ? (calibrationMode === 'trace' ? 'Trace keyboard edges with a fingertip. ' :
+        'Play any keys with any fingertip. ') + calibrationPrompt() :
+        'Select Calibrate (Play) or Calibrate (Trace), or aim at the center of the keys and pinch to place manually.') :
       anchor.status || 'Select Align / Pin on the panel to place the keyboard.');
   }
 }
@@ -196,17 +202,22 @@ function action(name) {
     syncAlign();
   } else if (name === 'lock' && immersive) {
     lockPlacement();
-  } else if (name === 'calibrate' && immersive && anchor.aligning) {
-    if (calibration) stopCalibration();
+  } else if ((name === 'calibrate' || name === 'trace-calibration') && immersive && anchor.aligning) {
+    const next = name === 'calibrate' ? 'play' : 'trace';
+    if (calibrationMode === next) stopCalibration();
     else {
       engine.pause(performance.now());
       practice.save();
+      stopCalibration();
       calibrationResult = '';
-      calibration = new KeyboardCalibration();
+      calibrationMode = next;
+      calibration = next === 'play' ? new KeyboardCalibration() : new KeyboardTraceCalibration();
     }
-  } else if (name === 'reset-calibration' && calibration) {
+  } else if (name === 'reset-calibration' && calibrationMode === 'play') {
     calibrationHint = '';
     calibration = new KeyboardCalibration();
+  } else if (name === 'reset-trace' && calibrationMode === 'trace') {
+    calibration = new KeyboardTraceCalibration();
   } else if (name === 'step' && (!immersive || anchor.aligning)) {
     anchor.toggleStep();
     syncAlign();
@@ -244,6 +255,7 @@ const enableWebMidi = connectMidi({
     if (calibration) {
       if (!isMidi || !pianoKey(note)) return;
       calibrationKeys.add(note);
+      if (calibrationMode !== 'play') return;
       const result = calibration.capture(note, scene.calibrationFingertips(now));
       calibrationHint = result === 'no-fingertip' ? 'LIFT FINGER AND TRY AGAIN' : '';
       if (result === 'accepted' && calibration.fit) anchor.previewPlacement(calibration.fit);
@@ -291,7 +303,12 @@ async function initialize() {
     scene = createScene($('scene'), hud, anchor, {
       engine: () => engine,
       action: (name) => { if (name !== 'align' || immersive) action(name); },
-      calibrating: () => Boolean(calibration),
+      calibrationMode: () => calibrationMode,
+      tracePoint: (point, viewer) => {
+        if (calibrationMode === 'trace' && calibration.capture(point, viewer) && calibration.fit) {
+          anchor.previewPlacement(calibration.fit);
+        }
+      },
       tick: () => {
         if (calibration && !anchor.aligning) stopCalibration();
         const now = performance.now();
@@ -308,6 +325,7 @@ async function initialize() {
         playLabel: playLabel(), bpm: engine.bpm, notation: notation.value,
         mode: engine.mode, title: engine.piece.title,
         aligning: anchor.aligning, immersive, sustainedKeys, calibrationKeys,
+        calibrationMode, tracePoints: calibrationMode === 'trace' ? calibration.points : null,
         calibrationPrompt: calibrationPrompt(), stepLabel: stepLabel(),
         placementStatus: anchor.pending ? 'PINNING…' :
           calibrationResult || (anchor.anchor ? 'PINNED' : anchor.status ? 'SESSION POSITION' : ''),

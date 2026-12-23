@@ -4,7 +4,7 @@ import test from 'node:test';
 import { PIECES } from '../src/music.js';
 import { PracticeEngine } from '../src/practice-engine.js';
 import {
-  alignmentTarget, isHandInPlayZone, PANEL_POSITION, panelRows,
+  alignmentTarget, fingertipStrike, isHandInPlayZone, movingFingertip, PANEL_POSITION, panelRows,
   selectIntent, xrSessionOptions,
 } from '../src/xr-interaction.js';
 import { observeXRSession } from '../src/xr-session.js';
@@ -56,8 +56,9 @@ test('the forward panel offers hand-accessible AR practice and alignment control
   }
   assert.ok(panelRows(true, true).flat().includes('lock'));
   assert.ok(panelRows(true, true).flat().includes('exit'));
-  assert.deepEqual(panelRows(true, true)[0], ['calibrate', 'step']);
-  assert.ok(panelRows(true, true, true).flat().includes('reset-calibration'));
+  assert.deepEqual(panelRows(true, true)[0], ['calibrate', 'trace-calibration']);
+  assert.ok(panelRows(true, true, 'play').flat().includes('reset-calibration'));
+  assert.deepEqual(panelRows(true, true, 'trace')[0], ['trace-calibration', 'reset-trace']);
   assert.ok(!panelRows(true, true).flat().includes('reset-calibration'));
   assert.ok(!actions.includes('calibrate'));
   assert.ok(!panelRows(false, true).flat().includes('step'));
@@ -65,6 +66,27 @@ test('the forward panel offers hand-accessible AR practice and alignment control
   const css = readFileSync(new URL('../sight-reading.css', import.meta.url), 'utf8');
   assert.ok(css.includes('.hud:xr-overlay {'));
   assert.ok(!css.includes('.hud:dom-overlay'));
+});
+
+test('retains the strike contact after the fingertip lifts and ignores stationary tips', () => {
+  const points = [
+    { x: 0, y: 0.79, z: -0.7, at: 0 },
+    { x: 0, y: 0.76, z: -0.7, at: 30 },
+    { x: 0.01, y: 0.74, z: -0.71, at: 50 },
+    { x: 0.02, y: 0.79, z: -0.69, at: 110 },
+  ];
+  const strike = fingertipStrike(points);
+  assert.equal(strike.at, 50);
+  assert.equal(strike.x, 0.01);
+  assert.ok(strike.dy < -0.049);
+  assert.equal(fingertipStrike([points[0]]).dy, 0);
+  assert.equal(fingertipStrike([]), null);
+  const resting = { motion: 0, index: true };
+  const index = { motion: 0.01, index: true };
+  const middle = { motion: 0.02, index: false };
+  assert.equal(movingFingertip([resting, middle]), middle);
+  assert.equal(movingFingertip([middle, index]), index);
+  assert.equal(movingFingertip([resting]), undefined);
 });
 
 test('obscured XR freezes Flow without scoring an elapsed-time miss or auto-resuming', () => {

@@ -5,7 +5,7 @@ import {
   createStaffCanvas, positionStaffPlayhead, STAFF_BACKGROUND, STAFF_FEEDBACK_HEIGHT, STAFF_HEIGHT, STAFF_WIDTH,
 } from './staff-renderer.js';
 import {
-  alignmentTarget, isHandInPlayZone, PANEL_POSITION, panelRows,
+  alignmentTarget, fingertipStrike, isHandInPlayZone, movingFingertip, PANEL_POSITION, panelRows,
   selectIntent, xrSessionOptions,
 } from './xr-interaction.js';
 import { observeXRSession } from './xr-session.js';
@@ -15,8 +15,7 @@ const GOLD = '#e6be72';
 const TEAL = '#53d8c4';
 const BAR_DEPTH = 0.018;
 const MAX_FINGERTIP_AGE_MS = 100;
-const STRIKE_WINDOW_MS = 120;
-const MIN_STRIKE_SAMPLE_AGE_MS = 24;
+const STRIKE_WINDOW_MS = 180;
 
 function controlPanel() {
   const canvas = document.createElement('canvas');
@@ -41,7 +40,7 @@ function controlPanel() {
   let boxes = [];
   let last;
   function draw({
-    playLabel, bpm, notation, mode, title, aligning, immersive, placementStatus, calibrationPrompt, stepLabel,
+    playLabel, bpm, notation, mode, title, aligning, immersive, placementStatus, calibrationMode, calibrationPrompt, stepLabel,
   }, hover) {
     const header = aligning && immersive ? calibrationPrompt || 'CALIBRATE OR AIM + PINCH' :
       (placementStatus || (immersive ? 'XR CONTROLS' : 'PRACTICE')) + '  ·  ' + bpm + ' BPM';
@@ -50,14 +49,16 @@ function controlPanel() {
       notation: immersive ? notation : 'Notation: ' + notation,
       mode: mode === 'wait' ? 'Wait mode' : 'Rhythm flow', piece: 'Piece: ' + title,
       align: immersive ? 'Align / Pin' : 'Align in AR', lock: 'Lock & pin', restart: 'Restart', exit: 'Exit AR',
-      calibrate: calibrationPrompt ? 'Stop calibration' : 'Calibrate (Play)', 'reset-calibration': 'Reset samples', step: stepLabel,
+      calibrate: calibrationMode === 'play' ? 'Stop calibration' : 'Calibrate (Play)', 'reset-calibration': 'Reset samples',
+      'trace-calibration': calibrationMode === 'trace' ? 'Stop trace' : 'Calibrate (Trace)',
+      'reset-trace': 'Reset trace', step: stepLabel,
       left: '← Left', right: 'Right →', up: '↑ Up', down: 'Down ↓', away: 'Away', closer: 'Closer',
       'turn-left': '↶ Turn', 'turn-right': 'Turn ↷',
     };
     const signature = JSON.stringify([header, labels, hover]);
     if (signature === last) return;
     last = signature;
-    const rows = panelRows(immersive, aligning, Boolean(calibrationPrompt));
+    const rows = panelRows(immersive, aligning, calibrationMode);
     const rowHeight = 350 / rows.length;
     boxes = rows.flatMap((row, i) => row.map((action, j) => ({
       action, x: 20 + j * 226, y: 62 + i * rowHeight, w: row.length === 1 ? 440 : 214, h: rowHeight - 12,
@@ -68,7 +69,7 @@ function controlPanel() {
     ctx.font = '600 24px system-ui';
     ctx.textAlign = 'left';
     if (calibrationPrompt) {
-      ctx.fillText('PLAY KEY CENTERS · ONE INDEX FINGER', 23, 27, 434);
+      ctx.fillText(calibrationMode === 'trace' ? 'TRACE KEYBOARD EDGES · FINGERTIP' : 'PLAY ANY KEYS · ANY FINGERTIP', 23, 27, 434);
       ctx.font = '600 20px system-ui';
       ctx.fillText(header, 23, 52, 434);
     } else {
@@ -188,12 +189,20 @@ export function createScene(container, hud, anchor, callbacks) {
   aimBeam.visible = reticle.visible = false;
   scene.add(aimBeam, reticle);
   const handDepth = [];
+  const trace = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: TEAL, depthTest: false }));
+  trace.frustumCulled = false;
+  trace.renderOrder = 10;
+  trace.visible = false;
+  scene.add(trace);
+  let renderedTrace;
+  let renderedTraceLength = 0;
   const jointGeometry = new THREE.SphereGeometry(1, 10, 6);
   const jointMaterial = new THREE.MeshBasicMaterial({ colorWrite: false });
   let session;
   let requestedPin = false;
   let hover;
   let fingertipSample;
+  let trackedMode;
   const fingertipHistory = new Map();
 
   const observeSession = observeXRSession(renderer.xr, {
@@ -275,13 +284,18 @@ export function createScene(container, hud, anchor, callbacks) {
   }
 
   function currentAlignmentTarget() {
-    return anchor.aligning && !requestedPin && !callbacks.calibrating() ?
+    return anchor.aligning && !requestedPin && !callbacks.calibrationMode() ?
       alignmentTarget(ray.ray.origin, ray.ray.direction, anchor.placement.y, viewerPosition) : null;
   }
 
-  function drawHandDepth(frame, space) {
+  function drawHandDepth(frame, space, viewer) {
     let count = 0;
-    const fingertips = callbacks.calibrating() && session.visibilityState === 'visible' ? [] : null;
+    const mode = session.visibilityState === 'visible' ? callbacks.calibrationMode() : undefined;
+    if (trackedMode !== mode) {
+      fingertipHistory.clear();
+      trackedMode = mode;
+    }
+    const fingertips = mode ? [] : null;
     const seen = fingertips ? new Set() : null;
     const at = fingertips ? performance.now() : 0;
     if (space) {
@@ -295,10 +309,14 @@ export function createScene(container, hud, anchor, callbacks) {
             seen.add(id);
             const history = fingertipHistory.get(id) ?? [];
             while (history.length && at - history[0].at > STRIKE_WINDOW_MS) history.shift();
-            const earlier = history[0];
-            const dy = earlier && at - earlier.at >= MIN_STRIKE_SAMPLE_AGE_MS ? y - earlier.y : undefined;
-            fingertips.push({ x, y, z, dy });
-            history.push({ y, at });
+            const point = { x, y, z, at };
+            history.push(point);
+            if (mode === 'play') fingertips.push(fingertipStrike(history));
+            else {
+              const earlier = history.find((p) => at - p.at <= 90) ?? point;
+              fingertips.push({ ...point, index: name === 'index-finger-tip',
+                motion: Math.hypot(x - earlier.x, y - earlier.y, z - earlier.z) });
+            }
             fingertipHistory.set(id, history);
           }
           if (!pose || !(pose.radius > 0)) continue;
@@ -318,7 +336,8 @@ export function createScene(container, hud, anchor, callbacks) {
     for (const id of fingertipHistory.keys()) {
       if (!seen?.has(id)) fingertipHistory.delete(id);
     }
-    fingertipSample = fingertips?.length ? { fingertips, at } : undefined;
+    fingertipSample = mode === 'play' && fingertips.length ? { fingertips, at } : undefined;
+    if (mode === 'trace' && viewer && !requestedPin) callbacks.tracePoint(movingFingertip(fingertips), viewerPosition);
     for (let i = count; i < handDepth.length; i++) handDepth[i].visible = false;
   }
 
@@ -407,13 +426,21 @@ export function createScene(container, hud, anchor, callbacks) {
       }
       root.visible = Boolean(anchor.base);
       hover = undefined;
-      drawHandDepth(frame, space);
+      drawHandDepth(frame, space, viewer);
       drawAim(frame, space);
     }
 
     engine.update(now);
     callbacks.tick();
     const { notation, ...controls } = callbacks.state();
+    const points = controls.tracePoints;
+    if (renderedTrace !== points || renderedTraceLength !== (points?.length ?? 0)) {
+      renderedTrace = points;
+      renderedTraceLength = points?.length ?? 0;
+      trace.geometry.dispose();
+      trace.geometry = new THREE.BufferGeometry().setFromPoints(points ?? []);
+    }
+    trace.visible = session?.visibilityState === 'visible' && renderedTraceLength > 1;
     const showStandard = notation !== 'Synthesia';
     const showFalling = notation !== 'Standard';
     const desktopScore = !session && !showFalling;
