@@ -5,9 +5,9 @@ import {
 } from '../src/keyboard-calibration.js';
 import { pianoKey } from '../src/piano-layout.js';
 
-function sample(midi, pose, depthOffset = 0) {
+function sample(midi, pose, depthOffset) {
   const key = pianoKey(midi);
-  const z = (key.black ? -0.027 : 0) + depthOffset;
+  const z = (key.black ? -0.027 : 0) + (depthOffset ?? (key.black ? 0 : 0.035));
   const cos = Math.cos(pose.yaw), sin = Math.sin(pose.yaw);
   return {
     midi, position: { x: pose.x + key.x * cos + z * sin, y: pose.y + (key.black ? 0.01 : 0), z: pose.z - key.x * sin + z * cos },
@@ -55,8 +55,34 @@ test('front, middle and back contact on white and black keys all fit the same ra
   const fit = calibration.fit;
   assert.equal(fit.inliers, 21);
   assert.equal(fit.rejectedCount, 0);
+  assert.equal(fit.depthUncertain, false);
   for (const axis of ['x', 'y', 'z', 'yaw']) near(fit[axis], pose[axis], 0.0001);
   near(fit.rmsError, 0, 0.0001);
+});
+
+test('front-edge contacts retain a low surface RMS but warn about unresolved depth', () => {
+  const pose = { x: 0, y: 0.74, z: -0.58, yaw: 0 };
+  const white = [36, 48, 60, 72, 84, 96];
+  const edges = (notes) => notes.map((midi) => sample(midi, pose, pianoKey(midi).black ? 0.039 : 0.065));
+  const fit = fitKeyboardPose(edges(white));
+  near(fit.z - pose.z, 0.030);
+  near(fit.rmsError, 0);
+  assert.equal(fit.depthUncertain, true);
+  const mixed = fitKeyboardPose(edges([36, 48, 60, 61, 73, 85]));
+  assert.ok(mixed.z - pose.z < 0.036);
+  assert.ok(mixed.rmsError < 0.001);
+  assert.equal(mixed.depthUncertain, true);
+});
+
+test('trace yaw follows the long edges despite approach and exit points at one end', () => {
+  const edge = (z, count) => Array.from({ length: count }, (_, i) => ({
+    x: -0.612 + i * 1.224 / (count - 1), y: 0.74, z: z + 0.001 * Math.sin(i),
+  }));
+  const path = [{ x: -0.612, y: 0.788, z: 0.078 }, { x: -0.612, y: 0.759, z: 0.070 },
+    ...edge(-0.065, 35), ...edge(0.065, 43),
+    { x: -0.611, y: 0.758, z: 0.070 }, { x: -0.617, y: 0.777, z: 0.082 }];
+  const fit = fitKeyboardTrace(path, { x: 0, y: 1.2, z: 1 });
+  near(fit.yaw, 0, Math.PI / 1800);
 });
 
 test('traces a jittered keyboard outline and orients it toward the viewer', () => {

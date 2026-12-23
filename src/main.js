@@ -71,7 +71,7 @@ function stepLabel() {
 }
 
 function fitLabel(fit) {
-  return 'FIT ±' + Math.round(fit.rmsError * 1000) + ' mm';
+  return 'FIT ±' + Math.round(fit.rmsError * 1000) + ' mm' + (fit.depthUncertain ? ' · CHECK DEPTH' : '');
 }
 
 function calibrationPrompt() {
@@ -83,7 +83,8 @@ function calibrationPrompt() {
   const notes = count + (count === 1 ? ' NOTE · ' : ' NOTES · ');
   const fit = calibration.fit;
   if (!fit) return notes + (calibrationHint || (count ? 'PLAY WIDELY SPACED KEYS' : 'PLAY ANY KEYS'));
-  return notes + fitLabel(fit) + ' · ' + (calibrationHint || (fit.rmsError > 0.015 ? 'PLAY MORE' : 'LOCK & PIN'));
+  const hint = calibrationHint || (fit.rmsError > 0.015 ? 'PLAY MORE' : fit.depthUncertain ? '' : 'LOCK & PIN');
+  return notes + fitLabel(fit) + (hint ? ' · ' + hint : '');
 }
 
 function stopCalibration() {
