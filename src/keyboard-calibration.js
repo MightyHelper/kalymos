@@ -6,6 +6,8 @@ const OUTLIER_DISTANCE_METERS = 0.025;
 const KEY_MATCH_RADIUS_METERS = 0.25;
 const MAX_SEED_POINTS = 12;
 const DEPTH_CENTER_WEIGHT = 0.04;
+const WHITE_KEY_PLAYING_Z = 0.035;
+const MAX_UNCHECKED_DEPTH_METERS = 0.015;
 const MIN_TRACE_STEP_METERS = 0.01;
 const MIN_TRACE_SPAN_METERS = 0.25;
 const MAX_TRACE_LIFT_METERS = 0.06;
@@ -48,10 +50,11 @@ function worldPosition({ x, y, z, yaw }, local) {
   return { x: x + local.x * cos + local.z * sin, y: y + local.y, z: z - local.x * sin + local.z * cos };
 }
 
-function keyPosition(key) {
-  const z = key.black ? BLACK_KEY_Z : 0;
+function keyPosition(key, whiteZ = WHITE_KEY_PLAYING_Z) {
+  const surfaceCenter = key.black ? BLACK_KEY_Z : 0;
   const halfDepth = key.black ? 0.039 : 0.065;
-  return { x: key.x, y: key.black ? 0.01 : 0, z, zMin: z - halfDepth, zMax: z + halfDepth };
+  return { black: key.black, x: key.x, y: key.black ? 0.01 : 0, z: key.black ? BLACK_KEY_Z : whiteZ,
+    zMin: surfaceCenter - halfDepth, zMax: surfaceCenter + halfDepth };
 }
 
 function depthError(z, { zMin, zMax }) {
@@ -72,15 +75,17 @@ function makeInlierTest(fit) {
   return (point) => residual(point) <= OUTLIER_DISTANCE_METERS ** 2;
 }
 
-function leastSquaresFit(points, refine = true) {
+function leastSquaresFit(points, refine = true, whiteZ = 0) {
   let minX = Infinity;
   let maxX = -Infinity;
   let meanX = 0, meanZ = 0, meanWorldX = 0, meanWorldY = 0, meanWorldZ = 0;
-  for (const { x, y, z, position } of points) {
+  const nominalDepth = (point) => point.black ? point.z : whiteZ;
+  for (const point of points) {
+    const { x, y, position } = point;
     minX = Math.min(minX, x);
     maxX = Math.max(maxX, x);
     meanX += x;
-    meanZ += z;
+    meanZ += nominalDepth(point);
     meanWorldX += position.x;
     meanWorldY += position.y - y;
     meanWorldZ += position.z;
@@ -93,8 +98,9 @@ function leastSquaresFit(points, refine = true) {
   meanWorldY /= n;
   meanWorldZ /= n;
   let cosNum = 0, sinNum = 0;
-  for (const { x, z, position } of points) {
-    const dx = x - meanX, dz = z - meanZ;
+  for (const point of points) {
+    const { x, position } = point;
+    const dx = x - meanX, dz = nominalDepth(point) - meanZ;
     const dX = position.x - meanWorldX, dZ = position.z - meanWorldZ;
     cosNum += dx * dX + dz * dZ;
     sinNum += dz * dX - dx * dZ;
@@ -111,7 +117,7 @@ function leastSquaresFit(points, refine = true) {
         const dx = point.position.x - meanWorldX, dz = point.position.z - meanWorldZ;
         const lx = dx * cos - dz * sin, lz = dx * sin + dz * cos;
         const surface = depthError(lz - depthOffset, point);
-        const centered = lz - depthOffset - point.z;
+        const centered = lz - depthOffset - nominalDepth(point);
         const weight = DEPTH_CENTER_WEIGHT + (surface !== 0 ? 1 : 0);
         const gradient = surface + DEPTH_CENTER_WEIGHT * centered;
         yawGradient += -(lx + meanX - point.x) * lz + gradient * lx;
@@ -138,6 +144,33 @@ function leastSquaresFit(points, refine = true) {
   const residual = makeResidual(pose);
   const error = points.reduce((sum, point) => sum + residual(point), 0);
   return { ...pose, rmsError: Math.sqrt(error / n), inliers: n, rejectedCount: 0 };
+}
+
+function depthRange(fit, points) {
+  const cos = Math.cos(fit.yaw), sin = Math.sin(fit.yaw);
+  let minShift = -Infinity, maxShift = Infinity;
+  for (const { position, zMin, zMax } of points) {
+    const depth = (position.x - fit.x) * sin + (position.z - fit.z) * cos;
+    minShift = Math.max(minShift, depth - zMax);
+    maxShift = Math.min(maxShift, depth - zMin);
+  }
+  return { minShift, maxShift };
+}
+
+function fitPlayPoints(points) {
+  const fit = leastSquaresFit(points);
+  if (!fit) return null;
+  const { minShift, maxShift } = depthRange(fit, points);
+  // Use the playing-depth prior only where the measured surfaces leave room for it.
+  return maxShift - minShift > 2 * MAX_UNCHECKED_DEPTH_METERS ?
+    leastSquaresFit(points, true, WHITE_KEY_PLAYING_Z) ?? fit : fit;
+}
+
+function withDepthCheck(fit, points) {
+  if (!fit) return null;
+  const { minShift, maxShift } = depthRange(fit, points);
+  return { ...fit, depthUncertain: maxShift >= minShift &&
+    Math.max(Math.abs(minShift), Math.abs(maxShift)) > MAX_UNCHECKED_DEPTH_METERS };
 }
 
 function seedPoints(points) {
@@ -171,8 +204,8 @@ export function fitKeyboardPose(samples) {
     if (!key || !validPosition(position)) return null;
     points.push({ ...keyPosition(key), position });
   }
-  const fit = leastSquaresFit(points);
-  if (points.length < 4 || (fit && points.every(makeInlierTest(fit)))) return fit;
+  const fit = fitPlayPoints(points);
+  if (points.length < 4 || (fit && points.every(makeInlierTest(fit)))) return withDepthCheck(fit, points);
 
   const minInliers = Math.max(3, Math.floor(points.length / 2) + 1);
   let best = null;
@@ -196,7 +229,7 @@ export function fitKeyboardPose(samples) {
     if (searched.has(signature)) return;
     searched.add(signature);
     while (inliers.length >= Math.max(minInliers, bestInliers.length) && !matchesBest()) {
-      const candidate = leastSquaresFit(inliers);
+      const candidate = fitPlayPoints(inliers);
       if (!candidate) break;
       const refined = inliers.filter(makeInlierTest(candidate));
       if (refined.length < inliers.length) {
@@ -214,13 +247,42 @@ export function fitKeyboardPose(samples) {
   };
   consider(fit);
   // No valid consensus can mix strikes whose adjusted heights differ by more than twice the tolerance.
-  if (heightsSeparateConsensus(points, bestInliers)) return best;
+  if (heightsSeparateConsensus(points, bestInliers)) return withDepthCheck(best, bestInliers);
   for (let i = 0; i < seeds.length; i++) {
     for (let j = i + 1; j < seeds.length; j++) {
       consider(leastSquaresFit([seeds[i], seeds[j]], false));
     }
   }
-  return best ?? fit;
+  return best ? withDepthCheck(best, bestInliers) : withDepthCheck(fit, points);
+}
+
+function traceYaw(points, initialYaw) {
+  // A narrow strip follows the long edges without weighting densely sampled ends.
+  const trim = Math.floor(points.length * 0.05);
+  const depths = new Array(points.length);
+  const widthAcross = (yaw) => {
+    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    for (let i = 0; i < points.length; i++) depths[i] = points[i].x * sin + points[i].z * cos;
+    depths.sort((a, b) => a - b);
+    return depths[depths.length - 1 - trim] - depths[trim];
+  };
+  let yaw = initialYaw;
+  let width = widthAcross(yaw);
+  let step = Math.PI / 72;
+  for (const radius of [10, 4, 4, 4]) {
+    const center = yaw;
+    for (let i = -radius; i <= radius; i++) {
+      if (!i) continue;
+      const candidate = center + i * step;
+      const candidateWidth = widthAcross(candidate);
+      if (candidateWidth < width) {
+        yaw = candidate;
+        width = candidateWidth;
+      }
+    }
+    step /= 4;
+  }
+  return yaw;
 }
 
 export function fitKeyboardTrace(points, viewerPosition) {
@@ -239,7 +301,8 @@ export function fitKeyboardTrace(points, viewerPosition) {
     xz += dx * dz;
     zz += dz * dz;
   }
-  let yaw = -0.5 * Math.atan2(2 * xz, xx - zz);
+  const pcaYaw = -0.5 * Math.atan2(2 * xz, xx - zz);
+  let yaw = traceYaw(points, pcaYaw);
   const cos = Math.cos(yaw), sin = Math.sin(yaw);
   const sorted = (project) => points.map(project).sort((a, b) => a - b);
   const along = sorted((p) => (p.x - mean.x) * cos - (p.z - mean.z) * sin);

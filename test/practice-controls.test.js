@@ -182,12 +182,12 @@ test('the web panel guides choosing, practicing, changing settings and starting 
     assert.match(sceneState().calibrationPrompt, /FIT ±0 mm/);
     assert.equal(pins.length, 0);
   }
-  assert.equal(sceneState().calibrationPrompt, '8 NOTES · FIT ±0 mm · LOCK & PIN');
+  assert.equal(sceneState().calibrationPrompt, '8 NOTES · FIT ±0 mm · CHECK DEPTH');
   sceneAction('lock');
   assert.equal(pins.length, 1);
   assert.ok(Math.abs(pins[0].x - 0.3) < 1e-12);
   assert.match(stats(), /^0 hits · 0 misses/);
-  assert.equal(sceneState().placementStatus, 'FIT ±0 mm');
+  assert.equal(sceneState().placementStatus, 'FIT ±0 mm · CHECK DEPTH');
 
   sceneAction('align');
   sceneAction('step');
@@ -216,7 +216,7 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   }
   assert.equal(pins.length, 3);
   assert.equal(sceneState().aligning, true);
-  assert.equal(sceneState().calibrationPrompt, '2 NOTES · FIT ±20 mm · PLAY MORE');
+  assert.equal(sceneState().calibrationPrompt, '2 NOTES · FIT ±20 mm · CHECK DEPTH · PLAY MORE');
   sceneAction('reset-calibration');
   assert.equal(sceneState().calibrationPrompt, '0 NOTES · PLAY ANY KEYS');
   sceneAction('lock');
