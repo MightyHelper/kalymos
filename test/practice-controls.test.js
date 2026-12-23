@@ -228,7 +228,7 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   sceneAction('trace-calibration');
   assert.equal(sceneState().calibrationMode, 'trace');
   assert.deepEqual(sceneState().tracePoints, []);
-  assert.match(get('xr-status').textContent, /trace keyboard edges with a fingertip/i);
+  assert.match(get('xr-status').textContent, /trace the edges of the keys with one fingertip/i);
   playMidi(60);
   assert.deepEqual(sceneState().tracePoints, []);
   sceneAction('lock');

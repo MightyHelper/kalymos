@@ -125,7 +125,7 @@ function renderControls() {
   if (immersive) {
     pin.disabled = !anchor.aligning || !anchor.base;
     setText($('xr-status'), anchor.pending ? 'Pinning…' : anchor.aligning ?
-      (calibration ? (calibrationMode === 'trace' ? 'Trace keyboard edges with a fingertip. ' :
+      (calibration ? (calibrationMode === 'trace' ? 'Trace the edges of the keys with one fingertip. ' :
         'Play any keys with any fingertip. ') + calibrationPrompt() :
         'Select Calibrate (Play) or Calibrate (Trace), or aim at the center of the keys and pinch to place manually.') :
       anchor.status || 'Select Align / Pin on the panel to place the keyboard.');

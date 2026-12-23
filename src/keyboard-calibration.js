@@ -8,6 +8,7 @@ const MAX_SEED_POINTS = 12;
 const DEPTH_CENTER_WEIGHT = 0.04;
 const MIN_TRACE_STEP_METERS = 0.01;
 const MIN_TRACE_SPAN_METERS = 0.25;
+const MAX_TRACE_LIFT_METERS = 0.06;
 
 const validPosition = (point) => point &&
   Number.isFinite(point.x) && Number.isFinite(point.y) && Number.isFinite(point.z);
@@ -224,6 +225,10 @@ export function fitKeyboardPose(samples) {
 
 export function fitKeyboardTrace(points, viewerPosition) {
   if (points.length < 2 || !validPosition(viewerPosition) || !points.every(validPosition)) return null;
+  const heights = points.map((point) => point.y).sort((a, b) => a - b);
+  const plane = heights[Math.floor((heights.length - 1) / 4)];
+  points = points.filter((point) => point.y <= plane + MAX_TRACE_LIFT_METERS);
+  if (points.length < 2) return null;
   const mean = points.reduce((sum, point) => ({
     x: sum.x + point.x / points.length, z: sum.z + point.z / points.length,
   }), { x: 0, z: 0 });
@@ -239,7 +244,7 @@ export function fitKeyboardTrace(points, viewerPosition) {
   const sorted = (project) => points.map(project).sort((a, b) => a - b);
   const along = sorted((p) => (p.x - mean.x) * cos - (p.z - mean.z) * sin);
   const across = sorted((p) => (p.x - mean.x) * sin + (p.z - mean.z) * cos);
-  const heights = sorted((p) => p.y);
+  const retainedHeights = sorted((p) => p.y);
   const trim = Math.floor(points.length * 0.02);
   const last = points.length - 1 - trim;
   const span = along[last] - along[trim];
@@ -249,7 +254,8 @@ export function fitKeyboardTrace(points, viewerPosition) {
   const lz = (across[last] + across[trim]) / 2;
   const x = mean.x + lx * cos + lz * sin;
   const z = mean.z - lx * sin + lz * cos;
-  const y = (heights[Math.floor((points.length - 1) / 2)] + heights[Math.floor(points.length / 2)]) / 2;
+  const y = (retainedHeights[Math.floor((points.length - 1) / 2)] +
+    retainedHeights[Math.floor(points.length / 2)]) / 2;
   if ((viewerPosition.x - x) * sin + (viewerPosition.z - z) * cos < 0) yaw += Math.PI;
   return { x, y, z, yaw, span, depth, pointCount: points.length };
 }
@@ -259,7 +265,7 @@ export class KeyboardTraceCalibration {
   fit = null;
 
   capture(point, viewerPosition) {
-    if (!validPosition(point)) return false;
+    if (!validPosition(point) || (this.fit && point.y > this.fit.y + MAX_TRACE_LIFT_METERS)) return false;
     const last = this.points.at(-1);
     if (last && distanceSquared(last, point) < MIN_TRACE_STEP_METERS ** 2) return false;
     const { x, y, z } = point;

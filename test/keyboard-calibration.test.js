@@ -88,6 +88,26 @@ test('traces a jittered keyboard outline and orients it toward the viewer', () =
   near(Math.cos(fitKeyboardTrace(trace.points, world(0, -1)).yaw - fit.yaw), -1, 0.0001);
 });
 
+test('lifting a fingertip to the Lock & pin panel does not change the traced pose', () => {
+  const viewer = { x: 0, y: 1.2, z: 0 };
+  const outline = [
+    { x: -0.612, y: 0.74, z: -0.5 }, { x: 0.612, y: 0.74, z: -0.5 },
+    { x: 0.612, y: 0.74, z: -0.63 }, { x: -0.612, y: 0.74, z: -0.63 },
+  ];
+  const lifted = [
+    { x: -0.32, y: 0.94, z: -0.37 },
+    { x: -0.21, y: 1.04, z: -0.26 },
+    { x: -0.10, y: 1.14, z: -0.15 },
+  ];
+  const trace = new KeyboardTraceCalibration();
+  for (const point of outline) assert.equal(trace.capture(point, viewer), true);
+  const fit = trace.fit;
+  assert.deepEqual(fitKeyboardTrace([...lifted, ...outline, ...lifted], viewer), fit);
+  for (const point of lifted) assert.equal(trace.capture(point, viewer), false);
+  assert.equal(trace.fit, fit);
+  assert.deepEqual(trace.points, outline);
+});
+
 test('rejects empty, single-key, narrow, coincident, and invalid samples', () => {
   const pose = { x: 0, y: 0.7, z: -1, yaw: 0 };
   const a = sample(60, pose);

@@ -69,7 +69,7 @@ function controlPanel() {
     ctx.font = '600 24px system-ui';
     ctx.textAlign = 'left';
     if (calibrationPrompt) {
-      ctx.fillText(calibrationMode === 'trace' ? 'TRACE KEYBOARD EDGES · FINGERTIP' : 'PLAY ANY KEYS · ANY FINGERTIP', 23, 27, 434);
+      ctx.fillText(calibrationMode === 'trace' ? 'TRACE KEY EDGES · ONE FINGERTIP' : 'PLAY ANY KEYS · ANY FINGERTIP', 23, 27, 434);
       ctx.font = '600 20px system-ui';
       ctx.fillText(header, 23, 52, 434);
     } else {
@@ -337,7 +337,7 @@ export function createScene(container, hud, anchor, callbacks) {
       if (!seen?.has(id)) fingertipHistory.delete(id);
     }
     fingertipSample = mode === 'play' && fingertips.length ? { fingertips, at } : undefined;
-    if (mode === 'trace' && viewer && !requestedPin) callbacks.tracePoint(movingFingertip(fingertips), viewerPosition);
+    if (mode === 'trace' && viewer && !requestedPin && !hover) callbacks.tracePoint(movingFingertip(fingertips), viewerPosition);
     for (let i = count; i < handDepth.length; i++) handDepth[i].visible = false;
   }
 
@@ -426,8 +426,8 @@ export function createScene(container, hud, anchor, callbacks) {
       }
       root.visible = Boolean(anchor.base);
       hover = undefined;
-      drawHandDepth(frame, space, viewer);
       drawAim(frame, space);
+      drawHandDepth(frame, space, viewer);
     }
 
     engine.update(now);
