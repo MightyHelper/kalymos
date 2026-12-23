@@ -5,15 +5,44 @@ const PRACTICE_ROWS = [
   ['play', 'restart'], ['slower', 'faster'], ['notation', 'mode'], ['piece'], ['align', 'exit'],
 ];
 const ALIGN_ROWS = [
-  ['calibrate', 'step'], ['left', 'right'], ['up', 'down'], ['away', 'closer'], ['turn-left', 'turn-right'], ['lock', 'exit'],
+  ['calibrate', 'trace-calibration'], ['step'], ['left', 'right'], ['up', 'down'], ['away', 'closer'], ['turn-left', 'turn-right'], ['lock', 'exit'],
 ];
 
-export function panelRows(immersive, aligning, calibrating = false) {
+export function panelRows(immersive, aligning, calibrationMode) {
   if (!immersive) return DESKTOP_ROWS;
   if (!aligning) return PRACTICE_ROWS;
-  return calibrating ? [['calibrate', 'reset-calibration'], ['step'], ...ALIGN_ROWS.slice(1)] : ALIGN_ROWS;
+  if (calibrationMode === 'play') return [['calibrate', 'reset-calibration'], ...ALIGN_ROWS.slice(1)];
+  if (calibrationMode === 'trace') return [['trace-calibration', 'reset-trace'], ...ALIGN_ROWS.slice(1)];
+  return ALIGN_ROWS;
 }
 
+export function fingertipStrike(history) {
+  const latest = history.at(-1);
+  if (!latest) return null;
+  let high = -Infinity;
+  let earlier = 0;
+  let contact = latest;
+  let dy = 0;
+  for (const point of history) {
+    while (earlier < history.length && point.at - history[earlier].at >= 24) {
+      high = Math.max(high, history[earlier++].y);
+    }
+    if (point.y - high <= dy) {
+      dy = point.y - high;
+      contact = point;
+    }
+  }
+  return { ...contact, dy };
+}
+
+export function movingFingertip(tips) {
+  let best;
+  for (const tip of tips) {
+    if (tip.motion < 0.004) continue;
+    if (!best || (tip.index === best.index ? tip.motion > best.motion : tip.index)) best = tip;
+  }
+  return best;
+}
 export function isHandInPlayZone(point) {
   return Boolean(point && Math.abs(point.x) <= 0.90 && point.y >= -0.25 && point.y <= 0.32 &&
     point.z >= -0.18 && point.z <= 0.48);

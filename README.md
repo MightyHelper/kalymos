@@ -5,9 +5,11 @@ Experimental WebXR sight-reading system for piano, beginning with direct Bluetoo
 
 Open [Kalymos](https://mightyhelper.github.io/kalymos/) in Quest Browser with the MIDI relay running. Choose a piece or generate a new exercise at your difficulty, select Standard, Synthesia, or Both, and choose Wait for notes or Rhythm flow. Use **Enter AR** after setup. The desktop preview also works with typing keys or the **Enable Web MIDI** button.
 
-In AR, aim your hand ray at the panel above the keys and pinch **Align / Pin**, then **Calibrate (Play)**. With your MIDI piano connected, play any white or black keys using one index finger. Aim for the middle of each key left to right and halfway along its exposed top from front to back—not the front lip or the hinge end. Lift your finger between presses and keep it visible to the headset. The matching virtual key lights up even before the rail is aligned.
+In AR, aim your hand ray at the panel above the keys and pinch **Align / Pin**, then **Calibrate (Play)**. With your MIDI piano connected, press any white or black keys with any fingertip. There’s no need to aim for the center along the length of a key. Lift your finger between presses and keep the tip visible to the headset. The matching virtual key lights up even before the rail is aligned.
 
 Play notes spread across the keyboard so the rail can fit its position and angle. Keep playing to refine the preview: the panel shows the sample count and fit error in millimeters, and earlier measurements remain available to the fit throughout the session. Select **Reset samples** to start the fit over or **Lock & pin** when the placement looks right. Calibration never pins automatically.
+
+Alternatively, choose **Calibrate (Trace)** and move one visible fingertip around the whole outline of the keys at playing-surface height. Follow both the front and back edges and trace all the way to both ends. No MIDI notes are needed. A line shows where you’ve traced; choose **Reset trace** if you drift off the outline, or **Lock & pin** when the rail looks right.
 
 To place the rail manually, lift your hand clear of the keys, aim the reticle at the center of the real keys, and pinch. Use **Step: Coarse** for 5 cm / 5° moves or **Step: Fine** for 5 mm / 0.5° adjustments. Reopen **Align / Pin** to fine-tune a locked placement, then select **Lock & pin** again.
 

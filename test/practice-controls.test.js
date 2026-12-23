@@ -35,6 +35,7 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   });
   let sceneState;
   let sceneAction;
+  let tracePoint;
   let relay;
   let fingertip;
   const pins = [];
@@ -65,6 +66,7 @@ test('the web panel guides choosing, practicing, changing settings and starting 
     testCreateScene: (_container, _hud, anchor, callbacks) => {
       sceneState = callbacks.state;
       sceneAction = callbacks.action;
+      tracePoint = callbacks.tracePoint;
       return {
         enter: async (aligning) => {
           anchor.base = { x: 0, y: 0.7, z: -0.7, yaw: 0 };
@@ -152,7 +154,7 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   sceneAction('align');
   sceneAction('calibrate');
   assert.equal(sceneState().calibrationPrompt, '0 NOTES · PLAY ANY KEYS');
-  assert.match(get('xr-status').textContent, /key centers with one index finger/i);
+  assert.match(get('xr-status').textContent, /play any keys with any fingertip/i);
   const sendMidi = (status, midi) => {
     relay.onmessage({ data: JSON.stringify({ type: 'midi', data: [status, midi, 90] }) });
   };
@@ -221,4 +223,29 @@ test('the web panel guides choosing, practicing, changing settings and starting 
   assert.equal(pins.length, 3);
   playMidi(48);
   assert.equal(sceneState().calibrationPrompt, '1 NOTE · PLAY WIDELY SPACED KEYS');
+
+  sceneAction('calibrate');
+  sceneAction('trace-calibration');
+  assert.equal(sceneState().calibrationMode, 'trace');
+  assert.deepEqual(sceneState().tracePoints, []);
+  assert.match(get('xr-status').textContent, /trace the edges of the keys with one fingertip/i);
+  playMidi(60);
+  assert.deepEqual(sceneState().tracePoints, []);
+  sceneAction('lock');
+  assert.equal(pins.length, 3);
+  const viewer = { x: 0, y: 1.2, z: 0 };
+  tracePoint({ x: -0.5, y: 0.75, z: -1 }, viewer);
+  tracePoint({ x: 0.5, y: 0.75, z: -1 }, viewer);
+  assert.equal(sceneState().calibrationPrompt, '1.00 m TRACED · LOCK & PIN');
+  sceneAction('reset-trace');
+  assert.equal(sceneState().calibrationPrompt, 'TRACE THE OUTLINE TO BEGIN');
+  assert.deepEqual(sceneState().tracePoints, []);
+  tracePoint({ x: -0.5, y: 0.75, z: -1 }, viewer);
+  tracePoint({ x: 0.5, y: 0.75, z: -1 }, viewer);
+  sceneAction('lock');
+  assert.equal(pins.length, 4);
+  assert.ok(Math.abs(pins[3].y - 0.75) < 1e-12);
+  assert.equal(sceneState().placementStatus, 'TRACE ALIGNED');
+  assert.equal(sceneState().tracePoints, null);
+  assert.match(stats(), /^0 hits · 0 misses/);
 });
